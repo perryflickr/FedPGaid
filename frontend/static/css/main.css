@@ -48,6 +48,153 @@ body {
 
 .card {
     border: none;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    margin-bottom: 1rem;
+}
+
+/* 特征水印可视化样式 */
+.fingerprint-display {
+    padding: 15px;
+    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+}
+
+.bit-group {
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    font-weight: bold;
+    padding: 6px 10px;
+    margin: 2px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-block;
+    min-width: 50px;
+    text-align: center;
+}
+
+.bit-group:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+}
+
+.fingerprint-stats p {
+    margin-bottom: 8px;
+    font-size: 0.9rem;
+}
+
+.heatmap-container {
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.heatmap-table {
+    margin: 0;
+    font-family: 'Courier New', monospace;
+}
+
+.heatmap-table td {
+    width: 50px;
+    height: 50px;
+    font-size: 8px;
+    font-weight: bold;
+    text-align: center;
+    vertical-align: middle;
+    transition: all 0.2s ease;
+    border: 1px solid rgba(255,255,255,0.3);
+    position: relative;
+    line-height: 1.2;
+    padding: 2px;
+}
+
+.heatmap-cell:hover {
+    transform: scale(1.1);
+    z-index: 10;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    border: 2px solid #007bff !important;
+}
+
+.matrix-stats {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #e9ecef;
+}
+
+.matrix-stats h6 {
+    color: #495057;
+    margin-bottom: 15px;
+    font-weight: 600;
+}
+
+.matrix-stats p {
+    margin-bottom: 8px;
+    font-size: 0.9rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.legend-container {
+    background: #ffffff;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid #dee2e6;
+}
+
+.watermark-config {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 15px;
+}
+
+.watermark-config h6 {
+    margin-bottom: 15px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid;
+}
+
+/* 动画效果 */
+@keyframes pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+}
+
+.pulse-animation {
+    animation: pulse 0.5s ease-in-out;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+    .bit-group {
+        font-size: 12px;
+        padding: 4px 6px;
+        min-width: 40px;
+    }
+    
+    .heatmap-table td {
+        width: 40px;
+        height: 40px;
+        font-size: 7px;
+        padding: 1px;
+    }
+    
+    .fingerprint-display {
+        padding: 10px;
+    }
+    
+    .matrix-stats {
+        margin-top: 15px;
+    }
+}
+
+.card {
     box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
     border-radius: 0.5rem;
     margin-bottom: 1.5rem;

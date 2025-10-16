@@ -384,7 +384,7 @@
                     <div class="row">
                         <div class="col-12">
                             <h2><i class="fas fa-project-diagram"></i> 联邦训练</h2>
-                            <p class="text-muted">发起、管理联邦学习训练任务，并在训练过程中自动嵌入本地水印</p>
+                            <p class="text-muted">联邦学习本地训练，并在训练过程中自动嵌入本地水印</p>
                         </div>
                     </div>
                     
@@ -392,7 +392,7 @@
                         <div class="col-md-7">
                             <div class="card mb-3">
                                 <div class="card-header">
-                                    <i class="fas fa-plus-circle"></i> 发起联邦训练任务
+                                    <i class="fas fa-plus-circle"></i> 联邦学习本地训练
                                 </div>
                                 <div class="card-body">
                                     <form id="federated-train-form">
@@ -409,16 +409,26 @@
                                             </select>
                                         </div>
                                         <div class="mb-3">
-                                            <label for="fed-participants" class="form-label">参与者列表 (逗号分隔)</label>
-                                            <input type="text" class="form-control" id="fed-participants" placeholder="user1,user2,user3" required>
+                                            <label for="fed-model-config" class="form-label">权重类型</label>
+                                            <select class="form-select" id="fed-model-config" required>
+                                                <option value="">选择权重类型</option>
+                                                <option value="gamma">Gamma权重 (归一化参数)</option>
+                                                <option value="kernel">Kernel权重 (卷积核参数)</option>
+                                            </select>
                                         </div>
-                                        <div class="mb-3">
-                                            <label for="fed-watermark-bits" class="form-label">水印位数</label>
-                                            <input type="number" class="form-control" id="fed-watermark-bits" value="20" min="1" max="64">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label for="fed-loss-alpha" class="form-label">损失权重 (Alpha)</label>
-                                            <input type="number" class="form-control" id="fed-loss-alpha" value="0.2" step="0.1" min="0" max="1">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <div class="mb-3">
+                                                    <label for="fed-backdoor-loss-alpha" class="form-label">后门损失权重</label>
+                                                    <input type="number" class="form-control" id="fed-backdoor-loss-alpha" value="0.2" step="0.1" min="0" max="1">
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="mb-3">
+                                                    <label for="fed-feature-loss-alpha" class="form-label">特征损失权重</label>
+                                                    <input type="number" class="form-control" id="fed-feature-loss-alpha" value="0.2" step="0.1" min="0" max="1">
+                                                </div>
+                                            </div>
                                         </div>
                                         <button type="submit" class="btn btn-warning">
                                             <i class="fas fa-play"></i> 启动训练
@@ -1025,98 +1035,229 @@
             // 解析特征水印数据
             const featureData = response.feature_data;
             
+            // 检查数据结构
+            console.log('API响应结构:', response);
+            console.log('feature_data:', featureData);
+            
+            // 如果feature_data中还有嵌套的feature_data，则提取内层数据
+            let actualFeatureData = featureData;
+            if (featureData && featureData.feature_data) {
+                actualFeatureData = featureData.feature_data;
+            }
+            
+            console.log('实际特征数据:', actualFeatureData);
+            
             let html = '<h5 class="text-primary"><i class="fas fa-cog"></i> 特征水印可视化</h5>';
-            html += `<p class="text-muted">显示最新生成的特征水印数据</p>`;
+            html += `<p class="text-muted">智能可视化展示特征水印的核心数据</p>`;
             
             // 显示文件信息
             html += '<div class="alert alert-success" role="alert">';
             html += '<i class="fas fa-check-circle"></i> ';
-            html += `<strong>文件信息:</strong> ${response.file_path}<br>`;
+            html += `<strong>源文件:</strong> ${response.file_path} | `;
             html += `<strong>生成时间:</strong> ${new Date(response.creation_time).toLocaleString()}`;
             html += '</div>';
             
-            if (featureData.bit_pattern && featureData.embedding_matrix) {
-                html += '<div class="row">';
+            if (actualFeatureData && actualFeatureData.bit_pattern && actualFeatureData.embedding_matrix) {
+                // 数字指纹区域
+                html += '<div class="mb-4">';
+                html += '<div class="card border-primary">';
+                html += '<div class="card-header bg-primary text-white">';
+                html += '<h6 class="mb-0"><i class="fas fa-fingerprint" style="color: white;"></i> 数字指纹 (Digital Fingerprint)</h6>';
+                html += '</div>';
+                html += '<div class="card-body">';
+                html += '<div class="row align-items-center">';
+                html += '<div class="col-md-8">';
                 
-                // 左列：位模式
-                html += '<div class="col-md-6">';
-                html += '<h6>水印位模式</h6>';
-                html += `<p><strong>总位数:</strong> ${featureData.bit_pattern.length}</p>`;
-                if (featureData.layer_positions) {
-                    html += `<p><strong>嵌入层:</strong> ${Object.keys(featureData.layer_positions).join(', ')}</p>`;
-                }
+                // 以优美的分组方式显示32位指纹
+                const bitPattern = actualFeatureData.bit_pattern;
+                html += '<div class="fingerprint-display">';
+                html += '<div class="d-flex flex-wrap gap-2 justify-content-start">';
                 
-                // 显示前32位或全部位（如果少于32位）
-                const bitsToShow = Math.min(32, featureData.bit_pattern.length);
-                const displayBits = featureData.bit_pattern.slice(0, bitsToShow);
-                
-                html += '<div class="border rounded p-3" style="background-color: #f8f9fa;">';
-                html += `<h6 class="small">位模式 (前${bitsToShow}位):</h6>`;
-                html += '<div class="font-monospace" style="font-size: 14px; line-height: 1.8;">';
-                
-                // 每8位一组显示
-                for (let i = 0; i < displayBits.length; i += 8) {
-                    const group = displayBits.slice(i, i + 8).join('');
-                    html += `<span class="me-3">${group}</span>`;
-                    if ((i + 8) % 32 === 0) html += '<br>';
+                // 每4位一组，每行8组（32位）
+                for (let i = 0; i < bitPattern.length; i += 4) {
+                    const group = bitPattern.slice(i, i + 4);
+                    const groupStr = group.join('');
+                    html += `<span class="bit-group badge ${getBitGroupColor(groupStr)}" 
+                                  title="位置 ${i}-${i+3}: ${groupStr}">${groupStr}</span>`;
+                    
+                    // 每8组换行
+                    if ((i + 4) % 32 === 0 && i + 4 < bitPattern.length) {
+                        html += '<div class="w-100"></div>';
+                    }
                 }
                 
                 html += '</div>';
-                if (featureData.bit_pattern.length > 32) {
-                    html += `<br><small class="text-muted">... 还有 ${featureData.bit_pattern.length - 32} 位</small>`;
+                html += '</div>';
+                html += '<div class="col-md-4">';
+                html += '<div class="fingerprint-stats">';
+                html += `<p><strong>总位数:</strong> <span class="badge bg-info">${bitPattern.length}</span></p>`;
+                
+                const ones = bitPattern.filter(bit => bit === 1).length;
+                const zeros = bitPattern.length - ones;
+                html += `<p><strong>1的个数:</strong> <span class="badge bg-success">${ones}</span></p>`;
+                html += `<p><strong>0的个数:</strong> <span class="badge bg-secondary">${zeros}</span></p>`;
+                html += `<p><strong>信息密度:</strong> <span class="badge bg-warning">${(ones/bitPattern.length*100).toFixed(1)}%</span></p>`;
+                
+                if (actualFeatureData.layer_positions) {
+                    html += `<p><strong>嵌入层:</strong> <span class="badge bg-primary">${Object.keys(actualFeatureData.layer_positions).join(', ')}</span></p>`;
                 }
-                html += '</div></div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
                 
-                // 右列：嵌入矩阵可视化
-                html += '<div class="col-md-6">';
-                html += '<h6>嵌入矩阵可视化</h6>';
-                html += '<div class="border rounded p-3" style="background-color: #f8f9fa;">';
+                // 嵌入矩阵热力图区域
+                html += '<div class="mb-4">';
+                html += '<div class="card border-success">';
+                html += '<div class="card-header bg-success text-white">';
+                html += '<h6 class="mb-0"><i class="fas fa-th" style="color: white;"></i> 嵌入矩阵热力图 (Embedding Matrix Heatmap)</h6>';
+                html += '</div>';
+                html += '<div class="card-body">';
+                html += '<div class="row">';
+                html += '<div class="col-md-8">';
                 
-                // 创建矩阵的可视化表格
-                html += '<table class="table table-sm table-bordered text-center" style="font-size: 11px;">';
-                featureData.embedding_matrix.forEach((row, i) => {
+                // 创建交互式热力图
+                html += '<div class="heatmap-container position-relative">';
+                html += '<table class="table table-bordered heatmap-table" style="margin: 0;">';
+                
+                const matrix = actualFeatureData.embedding_matrix;
+                const maxAbs = Math.max(...matrix.flat().map(val => Math.abs(val)));
+                
+                matrix.forEach((row, i) => {
                     html += '<tr>';
                     row.forEach((val, j) => {
-                        const intensity = Math.abs(val);
-                        const bgColor = val >= 0 
-                            ? `rgba(40, 167, 69, ${intensity})` 
-                            : `rgba(220, 53, 69, ${intensity})`;
-                        html += `<td style="background-color: ${bgColor}; color: ${intensity > 0.3 ? 'white' : 'black'}; padding: 2px;">
-                                   ${val.toFixed(1)}
+                        const normalizedVal = val / maxAbs; // 归一化到 [-1, 1]
+                        const intensity = Math.abs(normalizedVal);
+                        
+                        // 使用更直观的颜色方案
+                        let bgColor, textColor;
+                        if (val >= 0) {
+                            // 正值：蓝色系
+                            bgColor = `rgba(13, 110, 253, ${intensity * 0.8})`;
+                            textColor = intensity > 0.5 ? 'white' : '#212529';
+                        } else {
+                            // 负值：红色系
+                            bgColor = `rgba(220, 53, 69, ${intensity * 0.8})`;
+                            textColor = intensity > 0.5 ? 'white' : '#212529';
+                        }
+                        
+                        html += `<td class="heatmap-cell" 
+                                     style="background-color: ${bgColor}; 
+                                            color: ${textColor}; 
+                                            cursor: pointer;
+                                            padding: 8px;
+                                            font-size: 9px;
+                                            text-align: center;
+                                            position: relative;"
+                                     title="位置[${i},${j}]: ${val.toFixed(5)}"
+                                     data-value="${val.toFixed(5)}"
+                                     data-row="${i}"
+                                     data-col="${j}">
+                                   ${val.toFixed(5)}
                                  </td>`;
                     });
                     html += '</tr>';
                 });
                 html += '</table>';
-                
-                html += '<small class="text-muted">绿色表示正值，红色表示负值，颜色深浅表示数值大小</small>';
-                html += '</div></div>';
-                
                 html += '</div>';
+                html += '</div>';
+                
+                // 右侧统计信息和图例
+                html += '<div class="col-md-4">';
+                html += '<div class="matrix-stats">';
+                html += '<h6><i class="fas fa-chart-bar"></i> 矩阵统计</h6>';
+                
+                const flatMatrix = matrix.flat();
+                const positives = flatMatrix.filter(val => val > 0).length;
+                const negatives = flatMatrix.filter(val => val < 0).length;
+                const avgVal = flatMatrix.reduce((sum, val) => sum + val, 0) / flatMatrix.length;
+                const maxVal = Math.max(...flatMatrix);
+                const minVal = Math.min(...flatMatrix);
+                
+                html += `<p><strong>矩阵维度:</strong> <span class="badge bg-info">${matrix.length}×${matrix[0].length}</span></p>`;
+                html += `<p><strong>正值数量:</strong> <span class="badge bg-primary">${positives}</span></p>`;
+                html += `<p><strong>负值数量:</strong> <span class="badge bg-danger">${negatives}</span></p>`;
+                html += `<p><strong>平均值:</strong> <span class="badge bg-secondary">${avgVal.toFixed(4)}</span></p>`;
+                html += `<p><strong>最大值:</strong> <span class="badge bg-success">${maxVal.toFixed(4)}</span></p>`;
+                html += `<p><strong>最小值:</strong> <span class="badge bg-warning">${minVal.toFixed(4)}</span></p>`;
+                
+                html += '<hr>';
+                html += '<h6><i class="fas fa-palette"></i> 颜色图例</h6>';
+                html += '<div class="legend-container">';
+                html += '<div class="d-flex align-items-center mb-2">';
+                html += '<div style="width: 20px; height: 20px; background: rgba(13, 110, 253, 0.8); border: 1px solid #ccc; margin-right: 8px;"></div>';
+                html += '<span class="small">正值 (蓝色)</span>';
+                html += '</div>';
+                html += '<div class="d-flex align-items-center mb-2">';
+                html += '<div style="width: 20px; height: 20px; background: rgba(220, 53, 69, 0.8); border: 1px solid #ccc; margin-right: 8px;"></div>';
+                html += '<span class="small">负值 (红色)</span>';
+                html += '</div>';
+                html += '<div class="d-flex align-items-center">';
+                html += '<div style="width: 20px; height: 20px; background: rgba(128, 128, 128, 0.2); border: 1px solid #ccc; margin-right: 8px;"></div>';
+                html += '<span class="small">接近零值</span>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                
+                // 技术说明区域
+                html += '<div class="card border-info">';
+                html += '<div class="card-header bg-info text-white">';
+                html += '<h6 class="mb-0"><i class="fas fa-info-circle"></i> 技术说明</h6>';
+                html += '</div>';
+                html += '<div class="card-body">';
+                html += '<div class="row">';
+                html += '<div class="col-md-6">';
+                html += '<h6>数字指纹</h6>';
+                html += '<ul class="small">';
+                html += '<li><strong>用途:</strong> 唯一标识模型所有权的二进制序列</li>';
+                html += '<li><strong>安全性:</strong> 高熵值设计，难以伪造或碰撞</li>';
+                html += '<li><strong>验证:</strong> 通过位模式匹配确认所有权</li>';
+                html += '</ul>';
+                html += '</div>';
+                html += '<div class="col-md-6">';
+                html += '<h6>嵌入矩阵</h6>';
+                html += '<ul class="small">';
+                html += '<li><strong>作用:</strong> 控制水印在神经网络权重中的嵌入方式</li>';
+                html += '<li><strong>原理:</strong> 微调模型参数以隐式存储水印信息</li>';
+                html += '<li><strong>平衡:</strong> 保持模型性能的同时确保水印可检测性</li>';
+                html += '</ul>';
+                html += '</div>';
+                html += '</div>';
+                
+                if (actualFeatureData.verification_key) {
+                    html += '<div class="mt-3">';
+                    html += '<h6>验证密钥</h6>';
+                    html += '<div class="bg-light p-2 rounded font-monospace small">';
+                    html += actualFeatureData.verification_key;
+                    html += '</div>';
+                    html += '<small class="text-muted">用于水印验证的 SHA-256 哈希值</small>';
+                    html += '</div>';
+                }
+                html += '</div>';
+                html += '</div>';
+                
             } else {
                 // 如果无法解析数据，显示原始内容
                 html += '<div class="alert alert-warning" role="alert">';
                 html += '<i class="fas fa-exclamation-triangle"></i> ';
                 html += '数据格式不完整，显示原始文件内容：';
                 html += '</div>';
-                html += '<pre class="bg-light p-3 border rounded">';
-                html += JSON.stringify(featureData, null, 2);
+                html += '<pre class="bg-light p-3 border rounded" style="max-height: 400px; overflow-y: auto;">';
+                html += JSON.stringify(actualFeatureData, null, 2);
                 html += '</pre>';
             }
             
-            // 添加生成信息
-            html += '<div class="mt-3">';
-            html += '<h6>生成信息:</h6>';
-            html += '<ul class="list-unstyled small text-muted">';
-            html += `<li><i class="fas fa-save"></i> 文件已保存到: watermark_visualization/${response.file_path}</li>`;
-            html += `<li><i class="fas fa-clock"></i> 生成时间: ${new Date(response.creation_time).toLocaleString()}</li>`;
-            if (featureData.verification_key) {
-                html += `<li><i class="fas fa-key"></i> 验证密钥: ${featureData.verification_key}</li>`;
-            }
-            html += '</ul>';
-            html += '</div>';
-            
             container.innerHTML = html;
+            
+            // 添加交互事件
+            addMatrixInteractivity();
             
         } catch (error) {
             console.error('特征水印可视化失败:', error);
@@ -1131,6 +1272,67 @@
             
             container.innerHTML = html;
         }
+    }
+
+    // 获取位组颜色
+    function getBitGroupColor(group) {
+        const ones = (group.match(/1/g) || []).length;
+        if (ones === 4) return 'bg-success text-white';      // 全1：绿色
+        if (ones === 0) return 'bg-secondary text-white';     // 全0：灰色
+        if (ones >= 3) return 'bg-primary text-white';        // 多1：蓝色
+        if (ones === 2) return 'bg-warning text-dark';        // 平衡：黄色
+        return 'bg-info text-white';                           // 少1：信息色
+    }
+
+    // 添加矩阵交互功能
+    function addMatrixInteractivity() {
+        // 为每个矩阵单元格添加鼠标悬停效果
+        const cells = document.querySelectorAll('.heatmap-cell');
+        cells.forEach(cell => {
+            cell.addEventListener('mouseenter', function() {
+                const value = this.getAttribute('data-value');
+                const row = this.getAttribute('data-row');
+                const col = this.getAttribute('data-col');
+                
+                // 高亮同行同列
+                highlightRowCol(row, col, true);
+                
+                // 可以添加更详细的tooltip
+                this.style.transform = 'scale(1.1)';
+                this.style.zIndex = '10';
+                this.style.boxShadow = '0 4px 8px rgba(0,0,0,0.3)';
+            });
+            
+            cell.addEventListener('mouseleave', function() {
+                const row = this.getAttribute('data-row');
+                const col = this.getAttribute('data-col');
+                
+                // 取消高亮
+                highlightRowCol(row, col, false);
+                
+                this.style.transform = 'scale(1)';
+                this.style.zIndex = '1';
+                this.style.boxShadow = 'none';
+            });
+        });
+    }
+
+    // 高亮同行同列
+    function highlightRowCol(row, col, highlight) {
+        const cells = document.querySelectorAll('.heatmap-cell');
+        cells.forEach(cell => {
+            const cellRow = cell.getAttribute('data-row');
+            const cellCol = cell.getAttribute('data-col');
+            
+            if (cellRow === row || cellCol === col) {
+                if (highlight) {
+                    cell.style.outline = '2px solid #007bff';
+                    cell.style.outlineOffset = '-2px';
+                } else {
+                    cell.style.outline = 'none';
+                }
+            }
+        });
     }
     </script>
 
