@@ -1,0 +1,95 @@
+2025-10-14 13:54:07.626 CST [37364] ÈÕÖ¾:  ÕıÔÚÆô¶¯ PostgreSQL 13.15, compiled by Visual C++ build 1914, 64-bit
+2025-10-14 13:54:07.630 CST [37364] ÈÕÖ¾:  ÕıÔÚ¼àÌıIPv6µØÖ·"::1"£¬¶Ë¿Ú 5432
+2025-10-14 13:54:07.631 CST [37364] ÈÕÖ¾:  ÕıÔÚ¼àÌıIPv4µØÖ·"127.0.0.1"£¬¶Ë¿Ú 5432
+2025-10-14 13:54:07.700 CST [34540] ÈÕÖ¾:  Êı¾İ¿âÉÏ´Î¹Ø±ÕÊ±¼äÎª 2025-10-14 13:53:45 CST
+2025-10-14 13:54:07.855 CST [37364] ÈÕÖ¾:  Êı¾İ¿âÏµÍ³×¼±¸½ÓÊÜÁ¬½Ó
+2025-10-14 13:59:36.541 CST [25336] é”™è¯¯:  ç´¢å¼•å£°æ˜ä¸­å‡½æ•°å¿…éœ€æ ‡è®°ä¸º IMMUTABLE
+2025-10-14 13:59:36.541 CST [25336] ä¸Šä¸‹æ–‡:  SQL è¯­å¥ "CREATE INDEX idx_verifications_recent_30d ON verifications(verification_timestamp)
+	                 WHERE verification_timestamp >= now() - interval '30 days'"
+	åœ¨EXECUTEçš„ç¬¬5è¡Œçš„PL/pgSQLå‡½æ•°inline_code_block
+2025-10-14 13:59:36.541 CST [25336] è¯­å¥:  DO $$ BEGIN
+	    IF NOT EXISTS (
+	        SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_verifications_recent_30d'
+	    ) THEN
+	        EXECUTE 'CREATE INDEX idx_verifications_recent_30d ON verifications(verification_timestamp)
+	                 WHERE verification_timestamp >= now() - interval ''30 days''' ;
+	    END IF;
+	END $$;
+2025-10-14 13:59:36.552 CST [25336] é”™è¯¯:  è¯­æ³•é”™è¯¯ åœ¨ "\" æˆ–é™„è¿‘çš„ ç¬¬ 33 ä¸ªå­—ç¬¦å¤„
+2025-10-14 13:59:36.552 CST [25336] æŸ¥è¯¢:  ALTER TABLE public.verifications\r\n            ADD CONSTRAINT verifications_watermark_id_fkey\r\n            FOREIGN KEY (watermark_id) REFERENCES public.watermarks(watermark_id) ON DELETE SET NULL
+2025-10-14 13:59:36.552 CST [25336] ä¸Šä¸‹æ–‡:  åœ¨EXECUTEçš„ç¬¬15è¡Œçš„PL/pgSQLå‡½æ•°inline_code_block
+2025-10-14 13:59:36.552 CST [25336] è¯­å¥:  DO $$ DECLARE
+	    v_constraint TEXT;
+	BEGIN
+	    SELECT tc.constraint_name INTO v_constraint
+	    FROM information_schema.table_constraints tc
+	    JOIN information_schema.key_column_usage kcu 
+	      ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+	    WHERE tc.table_schema = 'public' AND tc.table_name = 'verifications' AND tc.constraint_type = 'FOREIGN KEY' AND kcu.column_name = 'watermark_id'
+	    LIMIT 1;
+	
+	    IF v_constraint IS NOT NULL THEN
+	        EXECUTE format('ALTER TABLE public.verifications DROP CONSTRAINT %I', v_constraint);
+	    END IF;
+	
+	    EXECUTE 'ALTER TABLE public.verifications\r\n            ADD CONSTRAINT verifications_watermark_id_fkey\r\n            FOREIGN KEY (watermark_id) REFERENCES public.watermarks(watermark_id) ON DELETE SET NULL';
+	END $$;
+2025-10-14 14:01:30.612 CST [27392] é”™è¯¯:  å¯¹äºå…³ç³» "owners" çš„ "update_owners_updated_at" è§¦å‘å™¨å·²ç»å­˜åœ¨
+2025-10-14 14:01:30.612 CST [27392] è¯­å¥:  CREATE TRIGGER update_owners_updated_at BEFORE UPDATE ON owners
+	    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+2025-10-14 14:01:30.614 CST [27392] é”™è¯¯:  å¯¹äºå…³ç³» "models" çš„ "update_models_updated_at" è§¦å‘å™¨å·²ç»å­˜åœ¨
+2025-10-14 14:01:30.614 CST [27392] è¯­å¥:  CREATE TRIGGER update_models_updated_at BEFORE UPDATE ON models
+	    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+2025-10-14 14:01:30.616 CST [27392] é”™è¯¯:  å¯¹äºå…³ç³» "watermarks" çš„ "update_watermarks_updated_at" è§¦å‘å™¨å·²ç»å­˜åœ¨
+2025-10-14 14:01:30.616 CST [27392] è¯­å¥:  CREATE TRIGGER update_watermarks_updated_at BEFORE UPDATE ON watermarks
+	    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+2025-10-14 14:01:30.679 CST [27392] é”™è¯¯:  ç´¢å¼•å£°æ˜ä¸­å‡½æ•°å¿…éœ€æ ‡è®°ä¸º IMMUTABLE
+2025-10-14 14:01:30.679 CST [27392] ä¸Šä¸‹æ–‡:  SQL è¯­å¥ "CREATE INDEX idx_verifications_recent_30d ON verifications(verification_timestamp)
+	                 WHERE verification_timestamp >= now() - interval '30 days'"
+	åœ¨EXECUTEçš„ç¬¬5è¡Œçš„PL/pgSQLå‡½æ•°inline_code_block
+2025-10-14 14:01:30.679 CST [27392] è¯­å¥:  DO $$ BEGIN
+	    IF NOT EXISTS (
+	        SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_verifications_recent_30d'
+	    ) THEN
+	        EXECUTE 'CREATE INDEX idx_verifications_recent_30d ON verifications(verification_timestamp)
+	                 WHERE verification_timestamp >= now() - interval ''30 days''' ;
+	    END IF;
+	END $$;
+2025-10-14 14:01:30.689 CST [27392] é”™è¯¯:  è¯­æ³•é”™è¯¯ åœ¨ "\" æˆ–é™„è¿‘çš„ ç¬¬ 33 ä¸ªå­—ç¬¦å¤„
+2025-10-14 14:01:30.689 CST [27392] æŸ¥è¯¢:  ALTER TABLE public.verifications\r\n            ADD CONSTRAINT verifications_watermark_id_fkey\r\n            FOREIGN KEY (watermark_id) REFERENCES public.watermarks(watermark_id) ON DELETE SET NULL
+2025-10-14 14:01:30.689 CST [27392] ä¸Šä¸‹æ–‡:  åœ¨EXECUTEçš„ç¬¬15è¡Œçš„PL/pgSQLå‡½æ•°inline_code_block
+2025-10-14 14:01:30.689 CST [27392] è¯­å¥:  DO $$ DECLARE
+	    v_constraint TEXT;
+	BEGIN
+	    SELECT tc.constraint_name INTO v_constraint
+	    FROM information_schema.table_constraints tc
+	    JOIN information_schema.key_column_usage kcu 
+	      ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+	    WHERE tc.table_schema = 'public' AND tc.table_name = 'verifications' AND tc.constraint_type = 'FOREIGN KEY' AND kcu.column_name = 'watermark_id'
+	    LIMIT 1;
+	
+	    IF v_constraint IS NOT NULL THEN
+	        EXECUTE format('ALTER TABLE public.verifications DROP CONSTRAINT %I', v_constraint);
+	    END IF;
+	
+	    EXECUTE 'ALTER TABLE public.verifications\r\n            ADD CONSTRAINT verifications_watermark_id_fkey\r\n            FOREIGN KEY (watermark_id) REFERENCES public.watermarks(watermark_id) ON DELETE SET NULL';
+	END $$;
+2025-10-14 14:02:37.728 CST [33420] é”™è¯¯:  å¯¹äºå…³ç³» "owners" çš„ "update_owners_updated_at" è§¦å‘å™¨å·²ç»å­˜åœ¨
+2025-10-14 14:02:37.728 CST [33420] è¯­å¥:  CREATE TRIGGER update_owners_updated_at BEFORE UPDATE ON owners
+	    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+2025-10-14 14:02:37.731 CST [33420] é”™è¯¯:  å¯¹äºå…³ç³» "models" çš„ "update_models_updated_at" è§¦å‘å™¨å·²ç»å­˜åœ¨
+2025-10-14 14:02:37.731 CST [33420] è¯­å¥:  CREATE TRIGGER update_models_updated_at BEFORE UPDATE ON models
+	    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+2025-10-14 14:02:37.733 CST [33420] é”™è¯¯:  å¯¹äºå…³ç³» "watermarks" çš„ "update_watermarks_updated_at" è§¦å‘å™¨å·²ç»å­˜åœ¨
+2025-10-14 14:02:37.733 CST [33420] è¯­å¥:  CREATE TRIGGER update_watermarks_updated_at BEFORE UPDATE ON watermarks
+	    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+2025-10-14 15:14:38.336 CST [37364] ÈÕÖ¾:  ºóÌ¨¹¤×÷½ø³Ì "logical replication launcher" (PID 36664) ±»Òì³£ 0xC000013A ÖÕÖ¹
+2025-10-14 15:14:38.336 CST [37364] ÌáÊ¾:  ¹ØÓÚ¶Ô16½øÖÆÖµµÄÃèÊö£¬ ²Î¼ûCÓïÑÔµÄÒıÓÃÎÄ¼ş "ntstatus.h" 
+2025-10-14 15:14:38.336 CST [37364] ÈÕÖ¾:  ÖĞ¶ÏÈÎºÎÆäËüÒÑ¼¤»îµÄ·şÎñÆ÷½ø³Ì
+2025-10-14 15:14:38.338 CST [37364] ÈÕÖ¾:  Í³¼ÆÊÕ¼¯Æ÷½ø³Ì (PID 31824) ±»Òì³£ 0xC000013A ÖÕÖ¹
+2025-10-14 15:14:38.338 CST [37364] ÌáÊ¾:  ¹ØÓÚ¶Ô16½øÖÆÖµµÄÃèÊö£¬ ²Î¼ûCÓïÑÔµÄÒıÓÃÎÄ¼ş "ntstatus.h" 
+2025-10-14 15:14:38.342 CST [37364] ÈÕÖ¾:  ËùÓĞµÄ·şÎñÆ÷½ø³Ì±»ÖĞÖ¹; ÖØĞÂ³õÊ¼»¯
+2025-10-14 15:14:38.369 CST [37364] ÈÕÖ¾:  Æô¶¯½ø³Ì (PID 13128) ±»Òì³£ 0xC0000142 ÖÕÖ¹
+2025-10-14 15:14:38.369 CST [37364] ÌáÊ¾:  ¹ØÓÚ¶Ô16½øÖÆÖµµÄÃèÊö£¬ ²Î¼ûCÓïÑÔµÄÒıÓÃÎÄ¼ş "ntstatus.h" 
+2025-10-14 15:14:38.369 CST [37364] ÈÕÖ¾:  ÓÉÓÚÆô¶¯½ø³ÌÊ§°Ü, ÖÕÖ¹Æô¶¯
+2025-10-14 15:14:38.371 CST [37364] ÈÕÖ¾:  Êı¾İ¿âÏµÍ³ÒÑ¹Ø±Õ

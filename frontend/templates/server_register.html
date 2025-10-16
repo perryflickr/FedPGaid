@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FedIPR - 服务端注册</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/main.css" rel="stylesheet">
+    <style>
+        .login-container {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+        }
+        .login-card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+        }
+        .login-header {
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            border-radius: 15px 15px 0 0;
+            padding: 2rem 0;
+        }
+        .login-form {
+            padding: 2rem;
+        }
+        .form-control {
+            border-radius: 10px;
+            border: 2px solid #e9ecef;
+            padding: 0.75rem 1rem;
+        }
+        .form-control:focus {
+            border-color: #28a745;
+            box-shadow: 0 0 0 0.2rem rgba(40, 167, 69, 0.15);
+        }
+        .btn-register {
+            border-radius: 10px;
+            padding: 0.75rem 2rem;
+            font-weight: 600;
+        }
+        .alert-warning {
+            border-radius: 10px;
+            border-left: 4px solid #ffc107;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container d-flex align-items-center justify-content-center">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-md-6 col-lg-5">
+                    <div class="card login-card">
+                        <div class="login-header text-center text-white">
+                            <i class="fas fa-server fa-3x mb-3"></i>
+                            <h3>服务器注册</h3>
+                            <p class="mb-0">联邦学习服务器账户申请</p>
+                        </div>
+                        <div class="login-form">
+                            <div class="alert alert-warning" role="alert">
+                                <i class="fas fa-exclamation-triangle me-2"></i>
+                                <strong>注意：</strong>服务器账户需要系统审核批准后才能激活使用。
+                            </div>
+                            
+                            <form id="server-register-form">
+                                <div class="mb-3">
+                                    <label for="server-username" class="form-label">
+                                        <i class="fas fa-user me-2"></i>用户名
+                                    </label>
+                                    <input type="text" class="form-control" id="server-username" required 
+                                           placeholder="请输入用户名 (3-20个字符)">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="server-email" class="form-label">
+                                        <i class="fas fa-envelope me-2"></i>邮箱地址
+                                    </label>
+                                    <input type="email" class="form-control" id="server-email" required 
+                                           placeholder="请输入邮箱地址">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="server-password" class="form-label">
+                                        <i class="fas fa-lock me-2"></i>密码
+                                    </label>
+                                    <input type="password" class="form-control" id="server-password" required 
+                                           placeholder="请输入密码 (至少8位)">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="server-confirm-password" class="form-label">
+                                        <i class="fas fa-lock me-2"></i>确认密码
+                                    </label>
+                                    <input type="password" class="form-control" id="server-confirm-password" required 
+                                           placeholder="请再次输入密码">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-user-tag me-2"></i>账户角色
+                                    </label>
+                                    <div class="form-control-static">
+                                        <span class="badge bg-success fs-6">联邦学习服务器</span>
+                                        <small class="text-muted d-block mt-1">服务器负责协调和管理联邦学习任务</small>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="server-organization" class="form-label">
+                                        <i class="fas fa-building me-2"></i>所属机构 <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="form-control" id="server-organization" required
+                                           placeholder="请输入所属机构名称（必填）">
+                                    <small class="text-muted">请提供真实的机构信息，用于身份验证</small>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="server-contact" class="form-label">
+                                        <i class="fas fa-phone me-2"></i>联系方式
+                                    </label>
+                                    <input type="text" class="form-control" id="server-contact"
+                                           placeholder="请输入联系电话或其他联系方式">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="server-purpose" class="form-label">
+                                        <i class="fas fa-clipboard me-2"></i>申请用途说明 <span class="text-danger">*</span>
+                                    </label>
+                                    <textarea class="form-control" id="server-purpose" rows="3" required
+                                              placeholder="请详细说明申请服务端账户的用途和计划开展的联邦学习项目"></textarea>
+                                </div>
+                                <div class="mb-3 form-check">
+                                    <input type="checkbox" class="form-check-input" id="server-agree-terms" required>
+                                    <label class="form-check-label" for="server-agree-terms">
+                                        我已阅读并同意 <a href="#" class="text-success">服务条款</a>、<a href="#" class="text-success">隐私政策</a> 和 <a href="#" class="text-success">服务端运营规范</a>
+                                    </label>
+                                </div>
+                                <div class="d-grid">
+                                    <button type="submit" class="btn btn-success btn-register">
+                                        <i class="fas fa-paper-plane me-2"></i>提交申请
+                                    </button>
+                                </div>
+                            </form>
+                            <div class="text-center mt-3">
+                                <p class="mb-0">
+                                    <a href="/login.html" class="text-success">返回客户端登录</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/api.js"></script>
+    <script>
+        // 显示提示消息
+        function showToast(message, type = 'info') {
+            const toastHtml = `
+                <div class="toast" role="alert">
+                    <div class="toast-header">
+                        <i class="fas fa-${getToastIcon(type)} text-${getToastColor(type)}"></i>
+                        <strong class="ms-2 me-auto">FedIPR</strong>
+                        <small>刚刚</small>
+                        <button type="button" class="btn-close" data-bs-dismiss="toast"></button>
+                    </div>
+                    <div class="toast-body">
+                        ${message}
+                    </div>
+                </div>
+            `;
+            
+            const container = document.getElementById('toast-container');
+            container.insertAdjacentHTML('beforeend', toastHtml);
+            
+            const toast = container.lastElementChild;
+            const bsToast = new bootstrap.Toast(toast);
+            bsToast.show();
+            
+            toast.addEventListener('hidden.bs.toast', () => toast.remove());
+        }
+
+        function getToastIcon(type) {
+            const icons = {
+                success: 'check-circle',
+                error: 'exclamation-circle',
+                warning: 'exclamation-triangle',
+                info: 'info-circle'
+            };
+            return icons[type] || 'info-circle';
+        }
+
+        function getToastColor(type) {
+            const colors = {
+                success: 'success',
+                error: 'danger',
+                warning: 'warning',
+                info: 'info'
+            };
+            return colors[type] || 'info';
+        }
+
+        // 服务端注册表单提交
+        document.getElementById('server-register-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const username = document.getElementById('server-username').value;
+            const email = document.getElementById('server-email').value;
+            const password = document.getElementById('server-password').value;
+            const confirmPassword = document.getElementById('server-confirm-password').value;
+            const organization = document.getElementById('server-organization').value;
+            const contact = document.getElementById('server-contact').value;
+            const purpose = document.getElementById('server-purpose').value;
+            const agreeTerms = document.getElementById('server-agree-terms').checked;
+            
+            // 表单验证
+            if (!username || username.length < 3 || username.length > 20) {
+                showToast('用户名长度应为3-20个字符', 'warning');
+                return;
+            }
+            
+            if (!email) {
+                showToast('请输入有效的邮箱地址', 'warning');
+                return;
+            }
+            
+            if (!password || password.length < 8) {
+                showToast('服务端账户密码长度至少为8位', 'warning');
+                return;
+            }
+            
+            if (password !== confirmPassword) {
+                showToast('两次输入的密码不一致', 'warning');
+                return;
+            }
+            
+            if (!organization) {
+                showToast('请输入所属机构名称', 'warning');
+                return;
+            }
+            
+            if (!purpose) {
+                showToast('请填写申请用途说明', 'warning');
+                return;
+            }
+            
+            if (!agreeTerms) {
+                showToast('请先同意相关条款和规范', 'warning');
+                return;
+            }
+
+            try {
+                const response = await fedIPRAPI.register({
+                    username: username,
+                    email: email,
+                    password: password,
+                    role: 'server',
+                    organization: organization,
+                    contact: contact,
+                    purpose: purpose,
+                    status: 'pending' // 服务端账户需要审核
+                });
+                
+                if (response.success) {
+                    showToast('服务器账户申请提交成功！系统将在1-3个工作日内审核您的申请。', 'success');
+                    
+                    // 清空表单
+                    document.getElementById('server-register-form').reset();
+                    
+                    // 延迟跳转到登录页面
+                    setTimeout(() => {
+                        window.location.href = '/login.html';
+                    }, 3000);
+                } else {
+                    showToast(response.message || '申请提交失败', 'error');
+                }
+            } catch (error) {
+                console.error('Server register error:', error);
+                showToast('申请提交失败：' + (error.message || '网络错误'), 'error');
+            }
+        });
+    </script>
+</body>
+</html>

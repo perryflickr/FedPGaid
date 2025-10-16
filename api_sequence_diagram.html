@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FedIPR系统API调用序列图</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.6.1/dist/mermaid.min.js"></script>
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+            font-weight: 300;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.2em;
+        }
+        
+        .diagram-container {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin: 20px 0;
+            border: 2px solid #e9ecef;
+        }
+        
+        .phase-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #495057;
+            margin: 20px 0 10px 0;
+            padding: 10px;
+            background: linear-gradient(90deg, #007bff, #6f42c1);
+            color: white;
+            border-radius: 5px;
+            text-align: center;
+        }
+        
+        .description {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border-left: 4px solid #2196f3;
+        }
+        
+        .legend {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border-left: 4px solid #ffc107;
+        }
+        
+        .legend h3 {
+            margin-top: 0;
+            color: #856404;
+        }
+        
+        .legend ul {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+        
+        .legend li {
+            margin: 5px 0;
+            color: #664d03;
+        }
+        
+        .controls {
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .btn {
+            background: linear-gradient(45deg, #007bff, #0056b3);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,123,255,0.3);
+        }
+        
+        #diagram {
+            text-align: center;
+            overflow-x: auto;
+        }
+        
+        .mermaid {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+        }
+        
+        /* 自定义Mermaid样式 */
+        .mermaid .actor {
+            fill: #e3f2fd !important;
+            stroke: #1976d2 !important;
+            stroke-width: 2px !important;
+        }
+        
+        .mermaid .actor-line {
+            stroke: #1976d2 !important;
+            stroke-width: 2px !important;
+        }
+        
+        .mermaid .messageLine0 {
+            stroke: #4caf50 !important;
+            stroke-width: 2px !important;
+        }
+        
+        .mermaid .messageLine1 {
+            stroke: #ff9800 !important;
+            stroke-width: 2px !important;
+            stroke-dasharray: 5,5 !important;
+        }
+        
+        .mermaid .note {
+            fill: #fff3e0 !important;
+            stroke: #ff9800 !important;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-number {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔄 FedIPR系统API调用序列图</h1>
+        <p class="subtitle">完整验证流程的API调用关系可视化</p>
+        
+        <div class="description">
+            <h3>📋 系统概述</h3>
+            <p>本图展示了FedIPR系统中从水印创建到模型验证的完整API调用流程，包括与区块链的集成。整个流程分为4个主要阶段，涉及前端界面、API网关、各个服务层以及底层的数据库和区块链网络。</p>
+        </div>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-number">4</div>
+                <div class="stat-label">主要阶段</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">7</div>
+                <div class="stat-label">系统组件</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">20+</div>
+                <div class="stat-label">API调用</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">3</div>
+                <div class="stat-label">服务层</div>
+            </div>
+        </div>
+        
+        <div class="legend">
+            <h3>🎯 流程阶段说明</h3>
+            <ul>
+                <li><strong>阶段1 - 水印创建：</strong>生成模型水印，建立所有权标识</li>
+                <li><strong>阶段2 - 任务注册：</strong>将训练任务信息记录到区块链</li>
+                <li><strong>阶段3 - 模型验证：</strong>执行增强验证，结合区块链证据</li>
+                <li><strong>阶段4 - 证据查询：</strong>从区块链获取验证证据</li>
+            </ul>
+        </div>
+        
+        <div class="controls">
+            <button class="btn" onclick="zoomIn()">🔍 放大</button>
+            <button class="btn" onclick="zoomOut()">🔍 缩小</button>
+            <button class="btn" onclick="resetZoom()">↻ 重置</button>
+            <button class="btn" onclick="exportSVG()">💾 导出SVG</button>
+        </div>
+        
+        <div class="diagram-container">
+            <div class="phase-title">🔄 完整API调用序列图</div>
+            <div id="diagram">
+                <div class="mermaid">
+sequenceDiagram
+    participant FE as 🖥️前端界面
+    participant API as 🌐API网关
+    participant WS as 🎯水印服务
+    participant VE as 🔍验证引擎
+    participant BS as ⛓️区块链服务
+    participant DB as 🗄️数据库
+    participant BC as 🔗区块链网络
+
+    Note over FE,BC: 🎯 阶段1: 水印创建阶段
+    FE->>+API: POST /api/v1/watermark/create
+    Note right of FE: 用户填写水印创建表单
+    API->>+WS: create_watermark()
+    WS->>WS: generate_passport()
+    Note right of WS: 生成护照参数
+    WS->>WS: sign_watermark()
+    Note right of WS: 数字签名生成
+    WS->>+DB: 保存水印元数据
+    DB-->>-WS: 存储确认
+    WS-->>-API: WatermarkResponse
+    API-->>-FE: 水印创建成功
+    Note left of FE: 显示水印ID和状态
+
+    Note over FE,BC: ⛓️ 阶段2: 任务注册阶段
+    FE->>+API: POST /api/v1/blockchain/task/register
+    Note right of FE: 提交训练任务信息
+    API->>+BS: register_training_task()
+    BS->>+BC: 智能合约调用
+    Note right of BC: 区块链交易处理
+    BC-->>-BS: 交易哈希
+    BS-->>-API: TaskRegistrationResponse
+    API-->>-FE: 注册成功
+    Note left of FE: 显示交易哈希
+
+    Note over FE,BC: 🔍 阶段3: 模型验证阶段
+    FE->>+API: POST /api/v1/verification/enhanced
+    Note right of FE: 上传模型文件
+    API->>+VE: verify_ownership()
+    VE->>VE: extract_features()
+    Note right of VE: 提取模型特征
+    VE->>VE: verify_signature()
+    Note right of VE: 验证数字签名
+    VE->>VE: calculate_similarity()
+    Note right of VE: 计算相似度分数
+    API->>+BS: get_enhanced_confidence()
+    BS->>+BC: 查询链上证据
+    BC-->>-BS: 证据数据
+    BS-->>-API: 增强置信度
+    API->>+BS: record_verification_proof()
+    BS->>+BC: 记录验证证明
+    BC-->>-BS: 交易确认
+    BS-->>-API: 证明记录成功
+    API-->>-FE: 增强验证结果
+    Note left of FE: 显示验证状态和置信度
+
+    Note over FE,BC: 📊 阶段4: 证据查询阶段
+    FE->>+API: GET /api/v1/blockchain/task/{id}/evidence
+    Note right of FE: 查询历史证据
+    API->>+BS: get_task_evidence()
+    BS->>+BC: 查询智能合约
+    BC-->>-BS: 证据列表
+    BS-->>-API: 格式化证据
+    API-->>-FE: 证据展示
+    Note left of FE: 展示证据链详情
+                </div>
+            </div>
+        </div>
+        
+        <div class="description">
+            <h3>🔧 技术架构说明</h3>
+            <p><strong>前端界面：</strong>基于Bootstrap 5的现代化Web界面，提供水印管理、模型验证、区块链操作等功能模块。</p>
+            <p><strong>API网关：</strong>基于FastAPI的RESTful服务，提供标准化的HTTP接口，支持请求验证、错误处理和响应格式化。</p>
+            <p><strong>服务层：</strong>包含水印服务、验证引擎和区块链服务，实现核心业务逻辑和算法。</p>
+            <p><strong>数据层：</strong>关系数据库存储元数据，区块链网络提供去中心化的证据存储和验证。</p>
+        </div>
+        
+        <div class="legend">
+            <h3>📈 系统特性</h3>
+            <ul>
+                <li><strong>异步处理：</strong>区块链操作采用异步模式，提升用户体验</li>
+                <li><strong>错误恢复：</strong>支持优雅降级，区块链不可用时回退到基础验证</li>
+                <li><strong>增强安全：</strong>结合传统验证和区块链证据，提高验证可信度</li>
+                <li><strong>审计追踪：</strong>完整的操作记录和证据链，支持争议解决</li>
+                <li><strong>模块化设计：</strong>松耦合架构，便于扩展和维护</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // 初始化Mermaid
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            sequence: {
+                diagramMarginX: 50,
+                diagramMarginY: 10,
+                actorMargin: 50,
+                width: 150,
+                height: 65,
+                boxMargin: 10,
+                boxTextMargin: 5,
+                noteMargin: 10,
+                messageMargin: 35,
+                mirrorActors: false,
+                bottomMarginAdj: 1,
+                useMaxWidth: true,
+                rightAngles: false,
+                showSequenceNumbers: false,
+                actorFontSize: 14,
+                actorFontFamily: '"Microsoft YaHei", sans-serif',
+                actorFontWeight: 400,
+                noteFontSize: 12,
+                noteFontFamily: '"Microsoft YaHei", sans-serif',
+                noteFontWeight: 400,
+                noteAlign: 'center',
+                messageFontSize: 12,
+                messageFontFamily: '"Microsoft YaHei", sans-serif',
+                messageFontWeight: 400,
+                wrap: false,
+                wrapPadding: 10,
+                labelBoxWidth: 50,
+                labelBoxHeight: 20
+            }
+        });
+
+        let currentZoom = 1;
+
+        function zoomIn() {
+            currentZoom += 0.1;
+            document.querySelector('.mermaid').style.transform = `scale(${currentZoom})`;
+        }
+
+        function zoomOut() {
+            if (currentZoom > 0.3) {
+                currentZoom -= 0.1;
+                document.querySelector('.mermaid').style.transform = `scale(${currentZoom})`;
+            }
+        }
+
+        function resetZoom() {
+            currentZoom = 1;
+            document.querySelector('.mermaid').style.transform = `scale(${currentZoom})`;
+        }
+
+        function exportSVG() {
+            const svg = document.querySelector('.mermaid svg');
+            if (svg) {
+                const svgData = new XMLSerializer().serializeToString(svg);
+                const svgBlob = new Blob([svgData], {type: 'image/svg+xml;charset=utf-8'});
+                const svgUrl = URL.createObjectURL(svgBlob);
+                const downloadLink = document.createElement('a');
+                downloadLink.href = svgUrl;
+                downloadLink.download = 'fedipr_api_sequence_diagram.svg';
+                document.body.appendChild(downloadLink);
+                downloadLink.click();
+                document.body.removeChild(downloadLink);
+                URL.revokeObjectURL(svgUrl);
+            }
+        }
+
+        // 添加键盘快捷键
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey || e.metaKey) {
+                switch(e.key) {
+                    case '=':
+                    case '+':
+                        e.preventDefault();
+                        zoomIn();
+                        break;
+                    case '-':
+                        e.preventDefault();
+                        zoomOut();
+                        break;
+                    case '0':
+                        e.preventDefault();
+                        resetZoom();
+                        break;
+                    case 's':
+                        e.preventDefault();
+                        exportSVG();
+                        break;
+                }
+            }
+        });
+
+        // 添加鼠标滚轮缩放
+        document.querySelector('#diagram').addEventListener('wheel', function(e) {
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                if (e.deltaY < 0) {
+                    zoomIn();
+                } else {
+                    zoomOut();
+                }
+            }
+        });
+
+        // 页面加载完成后的动画效果
+        window.addEventListener('load', function() {
+            const container = document.querySelector('.container');
+            container.style.opacity = '0';
+            container.style.transform = 'translateY(20px)';
+            container.style.transition = 'all 0.8s ease';
+            
+            setTimeout(() => {
+                container.style.opacity = '1';
+                container.style.transform = 'translateY(0)';
+            }, 100);
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FedIPR - 联邦学习模型所有权验证系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/main.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="#"><i class="fas fa-shield-alt"></i> FL模型所有权可信验证系统</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="#dashboard" data-section="dashboard">
+                            <i class="fas fa-tachometer-alt"></i> 控制台
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#watermark" data-section="watermark">
+                            <i class="fas fa-fingerprint"></i> 水印管理
+                        </a>
+                    </li>
+                       <li class="nav-item">
+                           <a class="nav-link" href="#federated" data-section="federated">
+                               <i class="fas fa-project-diagram"></i> 联邦训练
+                           </a>
+                       </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#verify" data-section="verify">
+                            <i class="fas fa-check-circle"></i> 模型验证
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#blockchain" data-section="blockchain">
+                            <i class="fas fa-link"></i> 区块链
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#history" data-section="history">
+                            <i class="fas fa-history"></i> 验证历史
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#settings" data-section="settings">
+                            <i class="fas fa-cog"></i> 系统设置
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="fas fa-user"></i> <span id="current-username">用户</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="#" onclick="showUserProfile()">
+                                <i class="fas fa-user-edit"></i> 个人资料
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" onclick="logout()">
+                                <i class="fas fa-sign-out-alt"></i> 退出登录
+                            </a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <!-- 侧边栏状态面板 -->
+            <div class="col-md-3">
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <i class="fas fa-info-circle"></i> 系统状态
+                    </div>
+                    <div class="card-body">
+                        <div class="status-item">
+                            <span class="status-label">API状态:</span>
+                            <span id="api-status" class="badge bg-secondary">检查中...</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">数据库:</span>
+                            <span id="db-status" class="badge bg-secondary">检查中...</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">区块链:</span>
+                            <span id="blockchain-status" class="badge bg-secondary">检查中...</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">水印数量:</span>
+                            <span id="watermark-count" class="badge bg-info">0</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">验证次数:</span>
+                            <span id="verification-count" class="badge bg-success">0</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">区块链交易:</span>
+                            <span id="blockchain-transactions" class="badge bg-warning">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-line"></i> 快速统计
+                    </div>
+                    <div class="card-body">
+                        <canvas id="statsChart" width="250" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主内容区域 -->
+            <div class="col-md-9">
+                <!-- 控制台部分 -->
+                <div id="dashboard-section" class="content-section active">
+                    <div class="row">
+                        <div class="col-12">
+                            <h2><i class="fas fa-tachometer-alt"></i> 系统控制台</h2>
+                            <p class="text-muted">欢迎使用FedIPR联邦学习模型所有权验证系统</p>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="card text-center">
+                                <div class="card-body">
+                                    <i class="fas fa-fingerprint fa-3x text-primary mb-3"></i>
+                                    <h5 class="card-title">水印管理</h5>
+                                    <p class="card-text">创建和管理模型水印</p>
+                                    <button class="btn btn-primary" onclick="showSection('watermark')">
+                                        进入管理
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                           <div class="col-md-4">
+                               <div class="card text-center">
+                                   <div class="card-body">
+                                       <i class="fas fa-project-diagram fa-3x text-warning mb-3"></i>
+                                       <h5 class="card-title">联邦训练</h5>
+                                       <p class="card-text">发起和管理联邦学习训练任务，支持本地水印嵌入</p>
+                                       <button class="btn btn-warning" onclick="showSection('federated')">
+                                           进入训练
+                                       </button>
+                                   </div>
+                               </div>
+                           </div>
+                        <div class="col-md-4">
+                            <div class="card text-center">
+                                <div class="card-body">
+                                    <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                                    <h5 class="card-title">模型验证</h5>
+                                    <p class="card-text">验证模型所有权</p>
+                                    <button class="btn btn-success" onclick="showSection('verify')">
+                                        开始验证
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="card text-center">
+                                <div class="card-body">
+                                    <i class="fas fa-history fa-3x text-info mb-3"></i>
+                                    <h5 class="card-title">历史记录</h5>
+                                    <p class="card-text">查看验证历史</p>
+                                    <button class="btn btn-info" onclick="showSection('history')">
+                                        查看记录
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-bell"></i> 系统通知
+                                </div>
+                                <div class="card-body" id="notifications">
+                                    <div class="alert alert-info">
+                                        <i class="fas fa-info-circle"></i>
+                                        系统运行正常，所有服务已就绪。
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 水印管理部分 -->
+                <div id="watermark-section" class="content-section">
+                    <div class="row">
+                        <div class="col-12">
+                            <h2><i class="fas fa-fingerprint"></i> 水印管理</h2>
+                            <p class="text-muted">创建、管理和可视化模型水印，支持后门水印和特征水印</p>
+                        </div>
+                    </div>
+
+                    <!-- 水印创建部分 -->
+                    <div class="row">
+                        <div class="col-md-8">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-plus"></i> 创建新水印
+                                </div>
+                                <div class="card-body">
+                                    <form id="create-watermark-form">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <div class="mb-3">
+                                                    <label for="owner-id" class="form-label">所有者ID</label>
+                                                    <input type="text" class="form-control" id="owner-id" required>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="mb-3">
+                                                    <label for="model-id" class="form-label">模型ID</label>
+                                                    <input type="text" class="form-control" id="model-id" required>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <div class="mb-3">
+                                                    <label for="model-architecture" class="form-label">模型架构</label>
+                                                    <select class="form-select" id="model-architecture" required>
+                                                        <option value="">选择模型架构</option>
+                                                        <option value="alexnet">AlexNet</option>
+                                                        <option value="resnet">ResNet18</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- 特征水印参数配置 -->
+                                        <div id="feature-config" class="watermark-config">
+                                            <h6 class="text-primary"><i class="fas fa-cog"></i> 特征水印参数</h6>
+                                            <div class="row">
+                                                <div class="col-md-4">
+                                                    <div class="mb-3">
+                                                        <label for="feature-num-bits" class="form-label">水印位数</label>
+                                                        <input type="number" class="form-control" id="feature-num-bits" value="20" min="1" max="100">
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="mb-3">
+                                                        <label for="bit-position-seed" class="form-label">位置生成种子</label>
+                                                        <input type="number" class="form-control" id="bit-position-seed" value="42">
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="mb-3">
+                                                        <label for="embedding-amplitude" class="form-label">嵌入强度</label>
+                                                        <input type="number" class="form-control" id="embedding-amplitude" value="0.01" step="0.001" min="0.001" max="0.1">
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="embedding-layers" class="form-label">嵌入层列表（逗号分隔）</label>
+                                                <input type="text" class="form-control" id="embedding-layers" value="conv1,conv2" placeholder="conv1,conv2,conv3">
+                                            </div>
+                                        </div>
+
+                                        <!-- 后门水印参数配置 -->
+                                        <div id="backdoor-config" class="watermark-config">
+                                            <h6 class="text-warning"><i class="fas fa-shield-alt"></i> 后门水印参数</h6>
+                                            <div class="row">
+                                                <div class="col-md-4">
+                                                    <div class="mb-3">
+                                                        <label for="sampling-strategy" class="form-label">采样策略</label>
+                                                        <select class="form-select" id="sampling-strategy">
+                                                            <option value="random">随机采样</option>
+                                                            <option value="balanced">平衡采样</option>
+                                                            <option value="targeted">目标采样</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="mb-3">
+                                                        <label for="trigger-strategy" class="form-label">触发集生成策略</label>
+                                                        <select class="form-select" id="trigger-strategy">
+                                                            <option value="noise_injection">噪声注入</option>
+                                                            <option value="pattern_overlay">模式叠加</option>
+                                                            <option value="pixel_modification">像素修改</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="mb-3">
+                                                        <label for="num-samples" class="form-label">采样数量</label>
+                                                        <input type="number" class="form-control" id="num-samples" value="100" min="10" max="1000">
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="row">
+                                                <div class="col-md-6">
+                                                    <div class="mb-3">
+                                                        <label for="noise-intensity" class="form-label">噪声强度</label>
+                                                        <input type="number" class="form-control" id="noise-intensity" value="0.1" step="0.01" min="0" max="1">
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div class="mb-3">
+                                                        <label for="trigger-size" class="form-label">触发器大小</label>
+                                                        <input type="number" class="form-control" id="trigger-size" value="4" min="1" max="8">
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="alert alert-info small mt-2">
+                                                <i class="fas fa-info-circle"></i> 系统将自动从 CIFAR-10 数据集中采样，源类别基于采样结果确定，目标类别随机分配为与源类别不同的其他类别。
+                                            </div>
+                                        </div>
+
+                                        <div class="d-grid">
+                                            <button type="submit" class="btn btn-primary">
+                                                <i class="fas fa-plus"></i> 创建水印
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-list"></i> 水印列表
+                                </div>
+                                <div class="card-body">
+                                    <div id="watermark-list">
+                                        <div class="text-center text-muted">
+                                            <i class="fas fa-inbox fa-2x"></i>
+                                            <p class="mt-2">暂无水印记录</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 水印可视化部分 -->
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span><i class="fas fa-chart-area"></i> 水印可视化</span>
+                                    <div>
+                                        <select class="form-select form-select-sm d-inline-block w-auto" id="visualization-watermark-select">
+                                            <option value="">选择水印进行可视化</option>
+                                            <option value="backdoor">后门水印</option>
+                                            <option value="feature">特征水印</option>
+                                        </select>
+                                        <button class="btn btn-sm btn-outline-primary ms-2" onclick="loadWatermarkVisualization()">
+                                            <i class="fas fa-eye"></i> 显示
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="card-body">
+                                    <div id="watermark-visualization">
+                                        <div class="text-center text-muted">
+                                            <i class="fas fa-chart-area fa-3x"></i>
+                                            <p class="mt-2">请选择水印以查看可视化效果</p>
+                                        </div>
+                                    </div>
+                                    <div id="visualization-area" class="mt-3"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 联邦训练部分 -->
+                <div id="federated-section" class="content-section">
+                    <div class="row">
+                        <div class="col-12">
+                            <h2><i class="fas fa-project-diagram"></i> 联邦训练</h2>
+                            <p class="text-muted">发起、管理联邦学习训练任务，并在训练过程中自动嵌入本地水印</p>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-7">
+                            <div class="card mb-3">
+                                <div class="card-header">
+                                    <i class="fas fa-plus-circle"></i> 发起联邦训练任务
+                                </div>
+                                <div class="card-body">
+                                    <form id="federated-train-form">
+                                        <div class="mb-3">
+                                            <label for="fed-model-id" class="form-label">模型ID</label>
+                                            <input type="text" class="form-control" id="fed-model-id" required>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="fed-architecture" class="form-label">模型架构</label>
+                                            <select class="form-select" id="fed-architecture" required>
+                                                <option value="">选择模型架构</option>
+                                                <option value="alexnet">AlexNet</option>
+                                                <option value="resnet">ResNet18</option>
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="fed-participants" class="form-label">参与者列表 (逗号分隔)</label>
+                                            <input type="text" class="form-control" id="fed-participants" placeholder="user1,user2,user3" required>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="fed-watermark-bits" class="form-label">水印位数</label>
+                                            <input type="number" class="form-control" id="fed-watermark-bits" value="20" min="1" max="64">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="fed-loss-alpha" class="form-label">损失权重 (Alpha)</label>
+                                            <input type="number" class="form-control" id="fed-loss-alpha" value="0.2" step="0.1" min="0" max="1">
+                                        </div>
+                                        <button type="submit" class="btn btn-warning">
+                                            <i class="fas fa-play"></i> 启动训练
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-5">
+                            <div class="card mb-3">
+                                <div class="card-header">
+                                    <i class="fas fa-list"></i> 训练任务列表
+                                </div>
+                                <div class="card-body" id="federated-task-list">
+                                    <div class="text-center text-muted">
+                                        <i class="fas fa-inbox fa-2x"></i>
+                                        <p class="mt-2">暂无训练任务</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-chart-bar"></i> 训练进度与结果
+                                </div>
+                                <div class="card-body" id="federated-progress">
+                                    <div class="alert alert-info">
+                                        <i class="fas fa-info-circle"></i> 请选择或发起训练任务以查看进度和结果。
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 模型验证部分 -->
+                <div id="verify-section" class="content-section">
+                    <div class="row">
+                        <div class="col-12">
+                            <h2><i class="fas fa-check-circle"></i> 模型验证</h2>
+                            <p class="text-muted">验证模型的所有权和完整性</p>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-8">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-upload"></i> 模型验证
+                                </div>
+                                <div class="card-body">
+                                    <form id="verify-model-form">
+                                        <div class="mb-3">
+                                            <label for="verify-watermark-id" class="form-label">水印ID</label>
+                                            <select class="form-select" id="verify-watermark-id" required>
+                                                <option value="">选择要验证的水印</option>
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="model-file" class="form-label">模型文件</label>
+                                            <input type="file" class="form-control" id="model-file" accept=".pth,.pt,.pkl">
+                                            <div class="form-text">支持的格式: .pth, .pt, .pkl</div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="verification-type" class="form-label">验证类型</label>
+                                            <select class="form-select" id="verification-type">
+                                                <option value="ownership">所有权验证</option>
+                                                <option value="integrity">完整性验证</option>
+                                                <option value="both">综合验证</option>
+                                            </select>
+                                        </div>
+                                        <button type="submit" class="btn btn-success">
+                                            <i class="fas fa-check"></i> 开始验证
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-info-circle"></i> 验证说明
+                                </div>
+                                <div class="card-body">
+                                    <h6>验证流程:</h6>
+                                    <ol class="small">
+                                        <li>选择对应的水印ID</li>
+                                        <li>上传模型文件</li>
+                                        <li>选择验证类型</li>
+                                        <li>系统执行验证算法</li>
+                                        <li>生成验证报告</li>
+                                    </ol>
+                                    
+                                    <h6 class="mt-3">验证类型:</h6>
+                                    <ul class="small">
+                                        <li><strong>所有权验证:</strong> 检查模型是否包含指定水印</li>
+                                        <li><strong>完整性验证:</strong> 检查模型是否被篡改</li>
+                                        <li><strong>综合验证:</strong> 同时进行所有权和完整性验证</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div id="verification-results" class="card" style="display: none;">
+                                <div class="card-header">
+                                    <i class="fas fa-chart-bar"></i> 验证结果
+                                </div>
+                                <div class="card-body" id="verification-results-content">
+                                    <!-- 验证结果将在这里显示 -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 区块链管理部分 -->
+                <div id="blockchain-section" class="content-section">
+                    <div class="row">
+                        <div class="col-12">
+                            <h2><i class="fas fa-link"></i> 区块链管理</h2>
+                            <p class="text-muted">管理训练任务、参数记录和验证证明的区块链存储</p>
+                        </div>
+                    </div>
+
+                    <div class="row mb-4">
+                        <!-- 区块链状态卡片 -->
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-info-circle"></i> 区块链状态
+                                </div>
+                                <div class="card-body">
+                                    <div class="mb-2">
+                                        <small class="text-muted">网络状态:</small>
+                                        <span id="blockchain-network-status" class="badge bg-secondary">检查中...</span>
+                                    </div>
+                                    <div class="mb-2">
+                                        <small class="text-muted">合约地址:</small>
+                                        <code id="contract-address" class="small">加载中...</code>
+                                    </div>
+                                    <div class="mb-2">
+                                        <small class="text-muted">总交易数:</small>
+                                        <span id="total-transactions" class="badge bg-info">0</span>
+                                    </div>
+                                    <div class="mb-2">
+                                        <small class="text-muted">已确认交易:</small>
+                                        <span id="confirmed-transactions" class="badge bg-success">0</span>
+                                    </div>
+                                    <div class="mb-2">
+                                        <small class="text-muted">待处理交易:</small>
+                                        <span id="pending-transactions" class="badge bg-warning">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 训练任务注册 -->
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-plus-circle"></i> 训练任务注册
+                                </div>
+                                <div class="card-body">
+                                    <form id="task-registration-form">
+                                        <div class="mb-3">
+                                            <label class="form-label">任务ID</label>
+                                            <input type="text" class="form-control" id="task-id" placeholder="输入任务ID">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">模型ID</label>
+                                            <input type="text" class="form-control" id="model-id" placeholder="输入模型ID">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">所有者ID</label>
+                                            <input type="text" class="form-control" id="owner-id" placeholder="输入所有者ID">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">参与者列表 (逗号分隔)</label>
+                                            <textarea class="form-control" id="participants" rows="2" placeholder="participant1,participant2,participant3"></textarea>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary w-100">
+                                            <i class="fas fa-upload"></i> 注册到区块链
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 参数传输记录 -->
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-exchange-alt"></i> 参数传输记录
+                                </div>
+                                <div class="card-body">
+                                    <form id="parameter-record-form">
+                                        <div class="mb-3">
+                                            <label class="form-label">任务ID</label>
+                                            <input type="text" class="form-control" id="param-task-id" placeholder="输入任务ID">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">轮次号</label>
+                                            <input type="number" class="form-control" id="round-number" placeholder="输入轮次号">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">参与者ID</label>
+                                            <input type="text" class="form-control" id="participant-id" placeholder="输入参与者ID">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">参与者角色</label>
+                                            <select class="form-select" id="participant-role">
+                                                <option value="client">客户端</option>
+                                                <option value="server">服务端</option>
+                                                <option value="aggregator">聚合器</option>
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">参数哈希</label>
+                                            <input type="text" class="form-control" id="parameter-hash" placeholder="输入参数哈希">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">参数大小 (字节)</label>
+                                            <input type="number" class="form-control" id="parameter-size" placeholder="输入参数大小">
+                                        </div>
+                                        <button type="submit" class="btn btn-success w-100">
+                                            <i class="fas fa-save"></i> 记录传输
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <!-- 区块链证据查询 -->
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-search"></i> 区块链证据查询
+                                </div>
+                                <div class="card-body">
+                                    <form id="evidence-query-form">
+                                        <div class="input-group mb-3">
+                                            <input type="text" class="form-control" id="evidence-task-id" placeholder="输入任务ID">
+                                            <button class="btn btn-outline-primary" type="submit">
+                                                <i class="fas fa-search"></i> 查询证据
+                                            </button>
+                                        </div>
+                                    </form>
+                                    
+                                    <div id="evidence-results" class="mt-3">
+                                        <!-- 证据结果将在这里显示 -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 交易状态查询 -->
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-receipt"></i> 交易状态查询
+                                </div>
+                                <div class="card-body">
+                                    <form id="transaction-query-form">
+                                        <div class="input-group mb-3">
+                                            <input type="text" class="form-control" id="transaction-hash" placeholder="输入交易哈希">
+                                            <button class="btn btn-outline-success" type="submit">
+                                                <i class="fas fa-check"></i> 查询状态
+                                            </button>
+                                        </div>
+                                    </form>
+                                    
+                                    <div id="transaction-results" class="mt-3">
+                                        <!-- 交易状态结果将在这里显示 -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 区块链交易历史 -->
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span><i class="fas fa-list"></i> 区块链交易历史</span>
+                                    <button class="btn btn-sm btn-outline-primary" onclick="loadBlockchainHistory()">
+                                        <i class="fas fa-sync-alt"></i> 刷新
+                                    </button>
+                                </div>
+                                <div class="card-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-hover" id="blockchain-history-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>交易哈希</th>
+                                                    <th>类型</th>
+                                                    <th>任务ID</th>
+                                                    <th>时间戳</th>
+                                                    <th>状态</th>
+                                                    <th>操作</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="blockchain-history-body">
+                                                <tr>
+                                                    <td colspan="6" class="text-center text-muted">暂无区块链交易记录</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 验证历史部分 -->
+                <div id="history-section" class="content-section">
+                    <div class="row">
+                        <div class="col-12">
+                            <h2><i class="fas fa-history"></i> 验证历史</h2>
+                            <p class="text-muted">查看所有验证记录和结果</p>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span><i class="fas fa-table"></i> 历史记录</span>
+                                    <button class="btn btn-sm btn-outline-primary" onclick="refreshHistory()">
+                                        <i class="fas fa-refresh"></i> 刷新
+                                    </button>
+                                </div>
+                                <div class="card-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-hover" id="history-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>验证ID</th>
+                                                    <th>模型ID</th>
+                                                    <th>所有者</th>
+                                                    <th>验证类型</th>
+                                                    <th>结果</th>
+                                                    <th>置信度</th>
+                                                    <th>时间</th>
+                                                    <th>操作</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="history-table-body">
+                                                <tr>
+                                                    <td colspan="8" class="text-center text-muted">
+                                                        <i class="fas fa-inbox fa-2x"></i>
+                                                        <p class="mt-2">暂无验证记录</p>
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 系统设置部分 -->
+                <div id="settings-section" class="content-section">
+                    <div class="row">
+                        <div class="col-12">
+                            <h2><i class="fas fa-cog"></i> 系统设置</h2>
+                            <p class="text-muted">配置系统参数和API设置</p>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-server"></i> API配置
+                                </div>
+                                <div class="card-body">
+                                    <form id="api-settings-form">
+                                        <div class="mb-3">
+                                            <label for="api-base-url" class="form-label">API基础URL</label>
+                                            <input type="url" class="form-control" id="api-base-url" value="http://localhost:8001">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="api-timeout" class="form-label">请求超时 (秒)</label>
+                                            <input type="number" class="form-control" id="api-timeout" value="30" min="5" max="300">
+                                        </div>
+                                        <div class="mb-3">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="checkbox" id="auto-refresh" checked>
+                                                <label class="form-check-label" for="auto-refresh">
+                                                    自动刷新状态
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary">
+                                            <i class="fas fa-save"></i> 保存设置
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-tools"></i> 系统工具
+                                </div>
+                                <div class="card-body">
+                                    <div class="d-grid gap-2">
+                                        <button class="btn btn-outline-info" onclick="testConnection()">
+                                            <i class="fas fa-wifi"></i> 测试连接
+                                        </button>
+                                        <button class="btn btn-outline-warning" onclick="clearCache()">
+                                            <i class="fas fa-trash"></i> 清除缓存
+                                        </button>
+                                        <button class="btn btn-outline-secondary" onclick="exportData()">
+                                            <i class="fas fa-download"></i> 导出数据
+                                        </button>
+                                        <button class="btn btn-outline-primary" onclick="showSystemInfo()">
+                                            <i class="fas fa-info"></i> 系统信息
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Modal -->
+    <div class="modal fade" id="loadingModal" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-body text-center">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 mb-0">处理中...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
+
+    <script>
+    // 水印配置切换函数
+    function toggleWatermarkConfig() {
+        const watermarkType = document.getElementById('watermark-type').value;
+        const featureConfig = document.getElementById('feature-config');
+        const backdoorConfig = document.getElementById('backdoor-config');
+        
+        // 隐藏所有配置
+        featureConfig.style.display = 'none';
+        backdoorConfig.style.display = 'none';
+        
+        // 显示对应配置
+        if (watermarkType === 'feature') {
+            featureConfig.style.display = 'block';
+        } else if (watermarkType === 'backdoor') {
+            backdoorConfig.style.display = 'block';
+        }
+    }
+
+    // 加载水印可视化
+    async function loadWatermarkVisualization() {
+        const watermarkType = document.getElementById('visualization-watermark-select').value;
+        if (!watermarkType) {
+            showToast('请先选择要可视化的水印类型', 'warning');
+            return;
+        }
+        
+        // 显示正在加载
+        showLoading(true);
+        
+        try {
+            // 根据选择的类型调用相应的后端API并显示真实数据
+            switch(watermarkType) {
+                case 'backdoor':
+                    await renderBackdoorWatermarkVisualization();
+                    break;
+                case 'feature':
+                    await renderFeatureWatermarkVisualization();
+                    break;
+            }
+        } catch (error) {
+            console.error('加载水印可视化失败:', error);
+            showToast('加载水印可视化失败: ' + error.message, 'error');
+            
+            // 如果API调用失败，显示提示信息
+            const container = document.getElementById('watermark-visualization');
+            container.innerHTML = `
+                <div class="text-center text-muted">
+                    <i class="fas fa-exclamation-triangle fa-3x text-warning"></i>
+                    <p class="mt-2">暂无可视化数据</p>
+                    <p class="small">请先创建对应类型的水印</p>
+                </div>
+            `;
+        } finally {
+            showLoading(false);
+        }
+    }
+
+    // 渲染后门水印可视化
+    async function renderBackdoorWatermarkVisualization() {
+        const container = document.getElementById('watermark-visualization');
+        
+        try {
+            console.log('获取最新的后门水印可视化文件...');
+            
+            // 直接从文件夹获取最新的后门水印可视化文件
+            const response = await fedIPRAPI.getLatestVisualizationFiles('backdoor');
+            
+            if (!response.success) {
+                // 如果没有找到文件，显示提示信息
+                let html = '<h5 class="text-warning"><i class="fas fa-shield-alt"></i> 后门水印可视化</h5>';
+                html += '<div class="alert alert-info" role="alert">';
+                html += '<i class="fas fa-info-circle"></i> ';
+                html += response.message || '尚未创建任何后门水印。请先在"水印管理"中创建后门水印，然后再进行可视化。';
+                html += '</div>';
+                container.innerHTML = html;
+                return;
+            }
+            
+            // 显示生成的可视化图片
+            let html = '<h5 class="text-warning"><i class="fas fa-shield-alt"></i> 后门水印可视化</h5>';
+            html += `<p class="text-muted">显示最新生成的后门水印可视化图片</p>`;
+            
+            // 显示文件信息
+            html += '<div class="alert alert-success" role="alert">';
+            html += '<i class="fas fa-check-circle"></i> ';
+            html += `<strong>文件信息:</strong> ${response.file_path}<br>`;
+            html += `<strong>生成时间:</strong> ${new Date(response.creation_time).toLocaleString()}`;
+            html += '</div>';
+            
+            html += '<div class="text-center">';
+            html += `<img src="data:image/png;base64,${response.file_content}" 
+                     class="img-fluid border rounded shadow" 
+                     style="max-width: 100%; height: auto;" 
+                     alt="后门水印可视化">`;
+            html += '</div>';
+            
+            html += '<div class="text-center mt-3">';
+            html += '<small class="text-muted">';
+            html += `<i class="fas fa-save"></i> 可视化文件: watermark_visualization/${response.file_path}`;
+            html += '</small>';
+            html += '</div>';
+            
+            container.innerHTML = html;
+            
+        } catch (error) {
+            console.error('后门水印可视化失败:', error);
+            
+            // 显示错误信息
+            let html = '<h5 class="text-warning"><i class="fas fa-shield-alt"></i> 后门水印可视化</h5>';
+            html += '<div class="alert alert-warning" role="alert">';
+            html += '<i class="fas fa-exclamation-triangle"></i> ';
+            html += '无法加载后门水印可视化数据。请先创建后门水印或检查系统状态。';
+            html += `<br><small>错误详情: ${error.message}</small>`;
+            html += '</div>';
+            
+            container.innerHTML = html;
+        }
+    }
+
+    // 渲染特征水印可视化
+    async function renderFeatureWatermarkVisualization() {
+        const container = document.getElementById('watermark-visualization');
+        
+        try {
+            console.log('获取最新的特征水印可视化文件...');
+            
+            // 直接从文件夹获取最新的特征水印可视化文件
+            const response = await fedIPRAPI.getLatestVisualizationFiles('feature');
+            
+            if (!response.success) {
+                // 如果没有找到文件，显示提示信息
+                let html = '<h5 class="text-primary"><i class="fas fa-cog"></i> 特征水印可视化</h5>';
+                html += '<div class="alert alert-info" role="alert">';
+                html += '<i class="fas fa-info-circle"></i> ';
+                html += response.message || '尚未创建任何特征水印。请先在"水印管理"中创建特征水印，然后再进行可视化。';
+                html += '</div>';
+                container.innerHTML = html;
+                return;
+            }
+            
+            // 解析特征水印数据
+            const featureData = response.feature_data;
+            
+            let html = '<h5 class="text-primary"><i class="fas fa-cog"></i> 特征水印可视化</h5>';
+            html += `<p class="text-muted">显示最新生成的特征水印数据</p>`;
+            
+            // 显示文件信息
+            html += '<div class="alert alert-success" role="alert">';
+            html += '<i class="fas fa-check-circle"></i> ';
+            html += `<strong>文件信息:</strong> ${response.file_path}<br>`;
+            html += `<strong>生成时间:</strong> ${new Date(response.creation_time).toLocaleString()}`;
+            html += '</div>';
+            
+            if (featureData.bit_pattern && featureData.embedding_matrix) {
+                html += '<div class="row">';
+                
+                // 左列：位模式
+                html += '<div class="col-md-6">';
+                html += '<h6>水印位模式</h6>';
+                html += `<p><strong>总位数:</strong> ${featureData.bit_pattern.length}</p>`;
+                if (featureData.layer_positions) {
+                    html += `<p><strong>嵌入层:</strong> ${Object.keys(featureData.layer_positions).join(', ')}</p>`;
+                }
+                
+                // 显示前32位或全部位（如果少于32位）
+                const bitsToShow = Math.min(32, featureData.bit_pattern.length);
+                const displayBits = featureData.bit_pattern.slice(0, bitsToShow);
+                
+                html += '<div class="border rounded p-3" style="background-color: #f8f9fa;">';
+                html += `<h6 class="small">位模式 (前${bitsToShow}位):</h6>`;
+                html += '<div class="font-monospace" style="font-size: 14px; line-height: 1.8;">';
+                
+                // 每8位一组显示
+                for (let i = 0; i < displayBits.length; i += 8) {
+                    const group = displayBits.slice(i, i + 8).join('');
+                    html += `<span class="me-3">${group}</span>`;
+                    if ((i + 8) % 32 === 0) html += '<br>';
+                }
+                
+                html += '</div>';
+                if (featureData.bit_pattern.length > 32) {
+                    html += `<br><small class="text-muted">... 还有 ${featureData.bit_pattern.length - 32} 位</small>`;
+                }
+                html += '</div></div>';
+                
+                // 右列：嵌入矩阵可视化
+                html += '<div class="col-md-6">';
+                html += '<h6>嵌入矩阵可视化</h6>';
+                html += '<div class="border rounded p-3" style="background-color: #f8f9fa;">';
+                
+                // 创建矩阵的可视化表格
+                html += '<table class="table table-sm table-bordered text-center" style="font-size: 11px;">';
+                featureData.embedding_matrix.forEach((row, i) => {
+                    html += '<tr>';
+                    row.forEach((val, j) => {
+                        const intensity = Math.abs(val);
+                        const bgColor = val >= 0 
+                            ? `rgba(40, 167, 69, ${intensity})` 
+                            : `rgba(220, 53, 69, ${intensity})`;
+                        html += `<td style="background-color: ${bgColor}; color: ${intensity > 0.3 ? 'white' : 'black'}; padding: 2px;">
+                                   ${val.toFixed(1)}
+                                 </td>`;
+                    });
+                    html += '</tr>';
+                });
+                html += '</table>';
+                
+                html += '<small class="text-muted">绿色表示正值，红色表示负值，颜色深浅表示数值大小</small>';
+                html += '</div></div>';
+                
+                html += '</div>';
+            } else {
+                // 如果无法解析数据，显示原始内容
+                html += '<div class="alert alert-warning" role="alert">';
+                html += '<i class="fas fa-exclamation-triangle"></i> ';
+                html += '数据格式不完整，显示原始文件内容：';
+                html += '</div>';
+                html += '<pre class="bg-light p-3 border rounded">';
+                html += JSON.stringify(featureData, null, 2);
+                html += '</pre>';
+            }
+            
+            // 添加生成信息
+            html += '<div class="mt-3">';
+            html += '<h6>生成信息:</h6>';
+            html += '<ul class="list-unstyled small text-muted">';
+            html += `<li><i class="fas fa-save"></i> 文件已保存到: watermark_visualization/${response.file_path}</li>`;
+            html += `<li><i class="fas fa-clock"></i> 生成时间: ${new Date(response.creation_time).toLocaleString()}</li>`;
+            if (featureData.verification_key) {
+                html += `<li><i class="fas fa-key"></i> 验证密钥: ${featureData.verification_key}</li>`;
+            }
+            html += '</ul>';
+            html += '</div>';
+            
+            container.innerHTML = html;
+            
+        } catch (error) {
+            console.error('特征水印可视化失败:', error);
+            
+            // 显示错误信息
+            let html = '<h5 class="text-primary"><i class="fas fa-cog"></i> 特征水印可视化</h5>';
+            html += '<div class="alert alert-warning" role="alert">';
+            html += '<i class="fas fa-exclamation-triangle"></i> ';
+            html += '无法加载特征水印可视化数据。请先创建特征水印或检查系统状态。';
+            html += `<br><small>错误详情: ${error.message}</small>`;
+            html += '</div>';
+            
+            container.innerHTML = html;
+        }
+    }
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/main.js"></script>
+</body>
+</html>

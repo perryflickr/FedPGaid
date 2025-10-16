@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>联邦训练任务管理 - FedIPR服务器端</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/main.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="#"><i class="fas fa-server"></i> 联邦训练任务管理（服务器端）</a>
+        </div>
+    </nav>
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-lg-7">
+                <div class="card mb-4">
+                    <div class="card-header bg-warning text-dark">
+                        <i class="fas fa-plus-circle"></i> 发布新训练任务
+                    </div>
+                    <div class="card-body">
+                        <form id="server-train-form">
+                            <div class="mb-3">
+                                <label for="task-id" class="form-label">任务ID</label>
+                                <input type="text" class="form-control" id="task-id" required placeholder="唯一任务标识">
+                            </div>
+                            <div class="mb-3">
+                                <label for="model-arch" class="form-label">模型架构</label>
+                                <select class="form-select" id="model-arch" required>
+                                    <option value="">选择模型架构</option>
+                                    <option value="alexnet">AlexNet</option>
+                                    <option value="resnet18">ResNet18</option>
+                                    <option value="vgg16">VGG16</option>
+                                    <option value="custom">自定义</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="init-params" class="form-label">初始化模型参数</label>
+                                <input type="file" class="form-control" id="init-params" accept=".pth,.pt,.pkl" required>
+                                <div class="form-text">支持: .pth, .pt, .pkl</div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="select-clients" class="form-label">选择参与客户端</label>
+                                <select multiple class="form-select" id="select-clients" required>
+                                    <!-- 客户端列表由后端API动态加载 -->
+                                </select>
+                                <div class="form-text">按住Ctrl/Command可多选</div>
+                            </div>
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-upload"></i> 发布任务并上链
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                <div class="card mb-4">
+                    <div class="card-header bg-info text-dark">
+                        <i class="fas fa-list"></i> 当前训练任务
+                    </div>
+                    <div class="card-body" id="server-task-list">
+                        <div class="text-center text-muted">
+                            <i class="fas fa-inbox fa-2x"></i>
+                            <p class="mt-2">暂无训练任务</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card mb-4">
+                    <div class="card-header bg-success text-white">
+                        <i class="fas fa-chart-bar"></i> 训练进度与全局模型
+                    </div>
+                    <div class="card-body" id="server-progress">
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i> 请选择任务以查看进度。
+                        </div>
+                    </div>
+                </div>
+                <div class="card mb-4">
+                    <div class="card-header bg-secondary text-white">
+                        <i class="fas fa-link"></i> 区块链操作日志
+                    </div>
+                    <div class="card-body" id="blockchain-log">
+                        <div class="text-muted small">暂无区块链操作记录</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Loading Modal -->
+    <div class="modal fade" id="loadingModal" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-body text-center">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 mb-0">处理中...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/api.js"></script>
+    <script>
+    // 动态加载客户端列表
+    async function loadClients() {
+        const select = document.getElementById('select-clients');
+        select.innerHTML = '';
+        try {
+            const res = await api.getClients(); // 假设api.js中有getClients()
+            if (res.success && res.clients.length > 0) {
+                res.clients.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c.user_id;
+                    opt.textContent = c.username + '（' + c.organization + '）';
+                    select.appendChild(opt);
+                });
+            } else {
+                select.innerHTML = '<option disabled>暂无可用客户端</option>';
+            }
+        } catch {
+            select.innerHTML = '<option disabled>加载失败</option>';
+        }
+    }
+    loadClients();
+
+    // 发布训练任务表单提交
+    document.getElementById('server-train-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const taskId = document.getElementById('task-id').value.trim();
+        const modelArch = document.getElementById('model-arch').value;
+        const clients = Array.from(document.getElementById('select-clients').selectedOptions).map(o => o.value);
+        const fileInput = document.getElementById('init-params');
+        if (!fileInput.files[0]) return alert('请上传初始化模型参数文件');
+        const formData = new FormData();
+        formData.append('task_id', taskId);
+        formData.append('model_arch', modelArch);
+        formData.append('clients', JSON.stringify(clients));
+        formData.append('init_params', fileInput.files[0]);
+        // 1. 发布任务到后端
+        const res = await api.publishTask(formData); // 假设api.js有publishTask()
+        if (res.success) {
+            // 2. 关键任务信息上链
+            const bcRes = await api.uploadTaskToBlockchain({
+                task_id: taskId,
+                clients,
+                model_arch: modelArch
+            });
+            // 3. 刷新任务列表
+            loadServerTasks();
+            // 4. 日志
+            logBlockchain('任务已发布并上链: ' + taskId);
+            alert('任务发布成功！');
+        } else {
+            alert('任务发布失败: ' + (res.message || '未知错误'));
+        }
+    });
+
+    // 加载服务器端任务列表
+    async function loadServerTasks() {
+        const list = document.getElementById('server-task-list');
+        list.innerHTML = '';
+        const res = await api.getServerTasks(); // 假设api.js有getServerTasks()
+        if (res.success && res.tasks.length > 0) {
+            res.tasks.forEach(task => {
+                const div = document.createElement('div');
+                div.className = 'mb-2 p-2 border rounded';
+                div.innerHTML = `<b>任务ID:</b> ${task.task_id} <b>模型:</b> ${task.model_arch} <b>客户端:</b> ${task.clients.join(', ')}
+                <button class='btn btn-sm btn-outline-success float-end' onclick='viewProgress("${task.task_id}")'>查看进度</button>`;
+                list.appendChild(div);
+            });
+        } else {
+            list.innerHTML = '<div class="text-center text-muted">暂无训练任务</div>';
+        }
+    }
+    loadServerTasks();
+
+    // 查看进度
+    async function viewProgress(taskId) {
+        const progressDiv = document.getElementById('server-progress');
+        progressDiv.innerHTML = '<div class="text-center"><div class="spinner-border"></div><p>加载中...</p></div>';
+        // 获取进度和全局模型参数
+        const res = await api.getTaskProgress(taskId); // 假设api.js有getTaskProgress()
+        if (res.success) {
+            progressDiv.innerHTML = `<h5>任务ID: ${taskId}</h5>
+                <div>当前轮次: ${res.round}</div>
+                <div>全局模型参数哈希: ${res.global_model_hash}</div>
+                <div>进度: <progress value="${res.progress}" max="100"></progress> ${res.progress}%</div>
+                <button class='btn btn-sm btn-outline-primary mt-2' onclick='uploadModelToBlockchain("${taskId}")'>全局模型上链</button>`;
+        } else {
+            progressDiv.innerHTML = '<div class="alert alert-danger">加载进度失败</div>';
+        }
+    }
+
+    // 全局模型参数上链
+    async function uploadModelToBlockchain(taskId) {
+        const res = await api.uploadModelToBlockchain({ task_id: taskId });
+        if (res.success) {
+            logBlockchain('全局模型已上链: ' + taskId);
+            alert('全局模型参数已成功上传区块链！');
+        } else {
+            alert('上链失败: ' + (res.message || '未知错误'));
+        }
+    }
+
+    // 区块链操作日志
+    function logBlockchain(msg) {
+        const logDiv = document.getElementById('blockchain-log');
+        const now = new Date().toLocaleString();
+        const entry = document.createElement('div');
+        entry.className = 'small';
+        entry.textContent = `[${now}] ${msg}`;
+        logDiv.prepend(entry);
+    }
+    </script>
+</body>
+</html>

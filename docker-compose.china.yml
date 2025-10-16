@@ -1,0 +1,95 @@
+services:
+  # FedIPR API服务
+  fedipr-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.china
+    ports:
+      - "8001:8001"
+    environment:
+      - PYTHONPATH=/app
+      - LOG_LEVEL=INFO
+      - PORT=8001
+    volumes:
+      - ./app:/app/app
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+    networks:
+      - fedipr-network
+
+  # PostgreSQL数据库
+  postgres:
+    image: registry.cn-hangzhou.aliyuncs.com/library/postgres:13
+    environment:
+      - POSTGRES_DB=fedipr
+      - POSTGRES_USER=fedipr
+      - POSTGRES_PASSWORD=fedipr123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    networks:
+      - fedipr-network
+
+  # Redis缓存
+  redis:
+    image: registry.cn-hangzhou.aliyuncs.com/library/redis:6-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    networks:
+      - fedipr-network
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+
+  # Prometheus监控
+  prometheus:
+    image: registry.cn-hangzhou.aliyuncs.com/library/prometheus/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    restart: unless-stopped
+    networks:
+      - fedipr-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+
+  # Grafana仪表板
+  grafana:
+    image: registry.cn-hangzhou.aliyuncs.com/library/grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+    restart: unless-stopped
+    networks:
+      - fedipr-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  fedipr-network:
+    driver: bridge

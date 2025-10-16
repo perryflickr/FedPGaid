@@ -1,0 +1,38 @@
+# 核心依赖
+torch>=1.9.0
+torchvision>=0.10.0
+numpy>=1.21.0
+tqdm>=4.62.0
+
+# Web框架
+fastapi>=0.68.0
+uvicorn>=0.15.0
+pydantic>=1.8.0
+email-validator>=2.1.0.post1
+jinja2>=3.0.0
+python-multipart>=0.0.5
+aiofiles>=0.7.0
+
+# 数据库
+sqlalchemy>=1.4.0
+alembic>=1.7.0
+psycopg2-binary>=2.9.0
+
+# 安全
+cryptography>=3.4.0
+pyjwt>=2.3.0
+passlib[bcrypt]>=1.7.0
+
+# 监控和日志
+prometheus-client>=0.11.0
+structlog>=21.1.0
+
+# 测试
+pytest>=6.2.0
+pytest-asyncio>=0.15.0
+
+# 开发工具
+black>=21.0.0
+flake8>=3.9.0
+mypy>=0.910
+
