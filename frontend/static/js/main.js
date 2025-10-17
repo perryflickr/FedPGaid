@@ -6,25 +6,37 @@ let watermarks = [];
 let verificationHistory = [];
 let statusChart = null;
 let refreshInterval = null;
+let isOperationInProgress = false; // 添加操作进行中标记
 
 // 页面加载完成后初始化
 document.addEventListener('DOMContentLoaded', function() {
     console.log('main.js: DOMContentLoaded 事件触发');
     console.log('main.js: 当前路径:', window.location.pathname);
     
-    // 简化的初始化：只检查用户信息，不进行认证检查
-    const storedUser = localStorage.getItem('fedIPR_user');
+    // 检查用户信息，如果没有则设置默认用户
+    let storedUser = localStorage.getItem('fedIPR_user');
+    if (!storedUser) {
+        // 设置默认用户
+        const defaultUser = {
+            username: 'summie0407',
+            role: 'client',
+            email: 'summie0407@example.com'
+        };
+        localStorage.setItem('fedIPR_user', JSON.stringify(defaultUser));
+        storedUser = JSON.stringify(defaultUser);
+    }
+    
     if (storedUser) {
         try {
             const user = JSON.parse(storedUser);
-            console.log('main.js: 找到用户信息:', user.username);
+            console.log('main.js: 当前用户:', user.username);
             updateUserUI(user);
         } catch (e) {
             console.warn('main.js: 解析用户信息失败:', e);
         }
     }
     
-    // 初始化应用（不检查认证状态）
+    // 初始化应用
     initializeApp();
 });
 
@@ -33,20 +45,50 @@ async function initializeApp() {
     // 绑定事件监听器
     bindEventListeners();
     
+    // 初始化用户界面
+    initializeUserInterface();
+    
     // 初始化图表
     initializeChart();
     
-    // 检查系统状态
+    // 检查系统状态（仅初始化时）
     await checkSystemStatus();
     
     // 加载初始数据
     await loadInitialData();
     
-    // 启动定时刷新
-    startAutoRefresh();
+    // 绑定用户交互检测事件
+    bindUserInteractionEvents();
     
     // 显示欢迎消息
     showToast('欢迎使用 FedIPR 系统', 'success');
+}
+
+// 初始化用户界面
+function initializeUserInterface() {
+    const currentUser = getCurrentUser();
+    if (currentUser) {
+        // 自动填入所有者ID字段
+        const ownerIdField = document.getElementById('owner-id');
+        if (ownerIdField) {
+            ownerIdField.value = currentUser.username;
+        }
+        
+        // 更新用户名显示
+        updateUserUI(currentUser);
+    }
+}
+
+// 初始化水印管理页面
+function initializeWatermarkSection() {
+    const currentUser = getCurrentUser();
+    if (currentUser) {
+        // 自动填入所有者ID字段
+        const ownerIdField = document.getElementById('owner-id');
+        if (ownerIdField) {
+            ownerIdField.value = currentUser.username;
+        }
+    }
 }
 
 // 绑定事件监听器
@@ -97,24 +139,39 @@ let federatedProgressTimer = null;
 async function handleFederatedTrain(e) {
     e.preventDefault();
     const modelId = document.getElementById('fed-model-id').value;
-    const architecture = document.getElementById('fed-architecture').value;
+    const watermarkGroup = document.getElementById('fed-architecture').value; // 实际是水印组选择
     const weightType = document.getElementById('fed-model-config').value; // gamma | kernel
     const backdoorAlphaInput = document.getElementById('fed-backdoor-loss-alpha');
     const featureAlphaInput = document.getElementById('fed-feature-loss-alpha');
     const backdoorLossAlpha = backdoorAlphaInput ? parseFloat(backdoorAlphaInput.value) : 0.2;
     const featureLossAlpha = featureAlphaInput ? parseFloat(featureAlphaInput.value) : 0.2;
 
-    if (!modelId || !architecture || !weightType) {
-        showToast('请填写模型ID、模型架构与权重类型', 'warning');
+    if (!modelId || !watermarkGroup || !weightType) {
+        showToast('请填写模型ID、选择水印组与权重类型', 'warning');
+        return;
+    }
+    
+    // 解析水印组选择
+    const watermarkInfo = parseWatermarkGroup(watermarkGroup);
+    if (!watermarkInfo) {
+        showToast('无效的水印组选择', 'error');
+        return;
+    }
+    
+    // 获取模型架构
+    const modelArchitecture = await getModelArchitectureFromWatermark(watermarkInfo.modelId, watermarkInfo.watermarkType);
+    if (!modelArchitecture) {
+        showToast('无法确定模型架构，请确保选择的水印组有效', 'error');
         return;
     }
 
     // 组装训练参数（后端使用默认的CIFAR-10模型初始参数）
     const trainData = {
         task_id: `task_${Date.now()}`,
-        model_id: modelId,
-        model_architecture: architecture,
-        init_params: { preset: architecture === 'resnet' ? 'resnet18_cifar10' : 'alexnet_cifar10' },
+        model_id: watermarkInfo.modelId,
+        model_architecture: modelArchitecture,
+        watermark_type: watermarkInfo.watermarkType,
+        init_params: { preset: modelArchitecture === 'resnet' ? 'resnet18_cifar10' : 'alexnet_cifar10' },
         weight_type: weightType, // gamma|kernel
         loss_weights: { backdoor: backdoorLossAlpha, feature: featureLossAlpha },
         watermark_ref: { source: 'server' }, // 后端从已创建的水印中读取
@@ -195,6 +252,70 @@ function renderFederatedProgress(progress) {
     }
 }
 
+// 解析水印组选择
+function parseWatermarkGroup(watermarkGroup) {
+    if (!watermarkGroup) return null;
+    
+    // 格式: modelId_watermarkType 例如: model_003_feature 或 model_003_mixed
+    const parts = watermarkGroup.split('_');
+    if (parts.length < 3) return null;
+    
+    // 重新组合模型ID（可能包含下划线）
+    const watermarkType = parts.pop(); // 最后一部分是水印类型
+    const modelId = parts.join('_'); // 剩余部分组成模型ID
+    
+    // 将类型标签转换为API需要的格式
+    let apiWatermarkType;
+    switch (watermarkType) {
+        case 'feature':
+        case '特征水印':
+            apiWatermarkType = 'feature';
+            break;
+        case 'backdoor':
+        case '后门水印':
+            apiWatermarkType = 'backdoor';
+            break;
+        case 'both':
+        case 'mixed':
+        case '混合水印':
+            apiWatermarkType = 'both';
+            break;
+        default:
+            return null;
+    }
+    
+    return {
+        modelId: modelId,
+        watermarkType: apiWatermarkType
+    };
+}
+
+// 根据模型ID和水印类型获取模型架构
+async function getModelArchitectureFromWatermark(modelId, watermarkType) {
+    try {
+        // 获取当前用户的水印列表
+        const currentUser = getCurrentUser();
+        const owner_id = currentUser ? currentUser.username : null;
+        const result = await fedIPRAPI.getWatermarks(owner_id);
+        const allWatermarks = result.watermarks || [];
+        
+        // 找到匹配的水印
+        const matchingWatermark = allWatermarks.find(watermark => 
+            watermark.model_id === modelId && 
+            (watermark.watermark_type === watermarkType || watermarkType === 'both')
+        );
+        
+        if (matchingWatermark && matchingWatermark.model_architecture) {
+            return matchingWatermark.model_architecture;
+        }
+        
+        return null;
+    } catch (error) {
+        console.error('获取模型架构失败:', error);
+        return null;
+    }
+}
+
 // 加载联邦训练任务列表
 async function loadFederatedTasks() {
     try {
@@ -205,6 +326,106 @@ async function loadFederatedTasks() {
     } catch (error) {
         renderFederatedTaskList([]);
         showToast('加载联邦训练任务失败: ' + APIErrorHandler.handle(error), 'error');
+    }
+}
+
+// 加载所有水印组（用于联邦训练页面）
+async function loadAllWatermarkGroups() {
+    const watermarkSelect = document.getElementById('fed-architecture');
+    
+    if (!watermarkSelect) {
+        return;
+    }
+    
+    try {
+        // 设置加载状态
+        watermarkSelect.innerHTML = '<option value="">加载水印组中...</option>';
+        
+        // 获取当前用户的所有水印列表
+        const currentUser = getCurrentUser();
+        const owner_id = currentUser ? currentUser.username : null;
+        const result = await fedIPRAPI.getWatermarks(owner_id);
+        const allWatermarks = result.watermarks || [];
+        
+        if (allWatermarks.length === 0) {
+            watermarkSelect.innerHTML = '<option value="">暂无可用水印</option>';
+            return;
+        }
+        
+        // 按模型ID分组水印
+        const watermarkGroups = new Map();
+        
+        allWatermarks.forEach(watermark => {
+            const modelId = watermark.model_id;
+            const watermarkType = getWatermarkTypeLabel(watermark.watermark_type);
+            
+            if (!watermarkGroups.has(modelId)) {
+                watermarkGroups.set(modelId, new Set());
+            }
+            
+            watermarkGroups.get(modelId).add(watermarkType);
+        });
+        
+        // 构建下拉框选项
+        let options = '<option value="">选择水印组</option>';
+        
+        // 遍历每个模型的水印组合
+        for (const [modelId, typesSet] of watermarkGroups) {
+            const types = Array.from(typesSet);
+            
+            if (types.length === 1) {
+                // 单一类型水印
+                const typeLabel = types[0];
+                const value = `${modelId}_${watermark_type_map[typeLabel] || typeLabel.toLowerCase()}`;
+                options += `<option value="${value}">${modelId}_${typeLabel}</option>`;
+            } else {
+                // 多类型水印 - 分别列出每种类型
+                types.forEach(typeLabel => {
+                    const value = `${modelId}_${watermark_type_map[typeLabel] || typeLabel.toLowerCase()}`;
+                    options += `<option value="${value}">${modelId}_${typeLabel}</option>`;
+                });
+                
+                // 如果有多种类型，也提供混合选项
+                if (types.length > 1) {
+                    const value = `${modelId}_mixed`;
+                    options += `<option value="${value}">${modelId}_混合水印</option>`;
+                }
+            }
+        }
+        
+        // 添加无水印选项（针对没有水印的模型）
+        const modelsWithWatermarks = new Set(watermarkGroups.keys());
+        // 这里可以扩展逻辑来检测所有已知模型，暂时使用现有的水印模型
+        
+        watermarkSelect.innerHTML = options;
+        
+        console.log(`已加载 ${watermarkGroups.size} 个模型的水印组`);
+        
+    } catch (error) {
+        console.error('加载水印组失败:', error);
+        watermarkSelect.innerHTML = '<option value="">加载失败，请重试</option>';
+        showToast('加载水印组失败: ' + APIErrorHandler.handle(error), 'error');
+    }
+}
+
+// 水印类型映射
+const watermark_type_map = {
+    '特征水印': 'feature',
+    '后门水印': 'backdoor', 
+    '混合水印': 'both'
+};
+
+// 获取水印类型标签
+function getWatermarkTypeLabel(watermarkType) {
+    switch (watermarkType) {
+        case 'feature':
+            return '特征水印';
+        case 'backdoor':
+            return '后门水印';
+        case 'both':
+            return '混合水印';
+        default:
+            return '未知水印';
     }
 }
 
@@ -271,6 +492,8 @@ function showSection(sectionName) {
 async function loadSectionData(sectionName) {
     switch (sectionName) {
         case 'watermark':
+            // 初始化水印管理页面的用户信息
+            initializeWatermarkSection();
             await loadWatermarks();
             break;
         case 'verify':
@@ -285,37 +508,39 @@ async function loadSectionData(sectionName) {
         case 'federated':
             await loadFederatedTasks();
             await loadFederatedProgress();
+            await loadAllWatermarkGroups();
             break;
     }
 }
 
 // 检查系统状态
-async function checkSystemStatus() {
+// 参数 showModal: 是否显示阻断性全屏模态（默认 true）。
+async function checkSystemStatus(showModal = true) {
     try {
-        showLoading(true);
-        
+        if (showModal) showLoading(true);
+
         // 检查API健康状态
         const healthResult = await fedIPRAPI.healthCheck();
         updateStatus('api-status', healthResult.status === 'healthy', healthResult.status);
-        
+
         // 检查系统状态
         const systemStatus = await fedIPRAPI.getSystemStatus();
         updateStatus('db-status', systemStatus.database === 'connected', systemStatus.database);
-        
+
         // 更新统计信息
         const stats = await fedIPRAPI.getStatistics();
         document.getElementById('watermark-count').textContent = stats.watermark_count || 0;
         document.getElementById('verification-count').textContent = stats.verification_count || 0;
-        
+
         updateChart(stats);
-        
+
     } catch (error) {
         console.error('Status check failed:', error);
         updateStatus('api-status', false, '连接失败');
         updateStatus('db-status', false, '未知');
         showToast('系统状态检查失败: ' + APIErrorHandler.handle(error), 'error');
     } finally {
-        showLoading(false);
+        if (showModal) showLoading(false);
     }
 }
 
@@ -325,6 +550,20 @@ function updateStatus(elementId, isHealthy, status) {
     if (element) {
         element.textContent = status;
         element.className = `badge ${isHealthy ? 'bg-success' : 'bg-danger'}`;
+    }
+}
+
+// 更新水印数量统计
+function updateWatermarkCount(count) {
+    const element = document.getElementById('watermark-count');
+    if (element) {
+        element.textContent = count || 0;
+        // 根据数量设置不同的颜色
+        if (count > 0) {
+            element.className = 'badge bg-info';
+        } else {
+            element.className = 'badge bg-secondary';
+        }
     }
 }
 
@@ -376,6 +615,8 @@ function updateChart(stats) {
 // 加载初始数据
 async function loadInitialData() {
     await loadDashboardData();
+    // 加载水印数据以更新统计
+    await loadWatermarks();
 }
 
 // 加载控制台数据
@@ -420,73 +661,351 @@ function toggleWatermarkType() {
 }
 
 // 创建水印处理
+// 全局变量：跟踪水印创建任务
+let watermarkCreationTasks = new Map();
+
 async function handleCreateWatermark(e) {
     e.preventDefault();
     console.log('[DEBUG] handleCreateWatermark 被触发');
 
-    const owner_id = document.getElementById('owner-id').value;
+    // 获取当前登录用户作为 owner_id
+    const currentUser = getCurrentUser();
+    if (!currentUser) {
+        showToast('请先登录', 'warning');
+        return;
+    }
+    
+    const owner_id = currentUser.username;
     const model_id = document.getElementById('model-id').value;
     const model_architecture = document.getElementById('model-architecture').value;
 
-    if (!owner_id || !model_id) {
-        showToast('请填写所有者ID与模型ID', 'warning');
+    if (!model_id) {
+        showToast('请填写模型ID', 'warning');
         return;
     }
 
-    // 特征水印参数
+    // 检查是否已有相同模型ID的创建任务
+    const taskKey = `${owner_id}_${model_id}`;
+    if (watermarkCreationTasks.has(taskKey)) {
+        showToast('该模型ID的水印正在创建中，请稍候...', 'warning');
+        return;
+    }
+
+    // 特征水印参数 - 正确处理0值
     const feature_config = {
         num_bits: parseInt(document.getElementById('feature-num-bits').value) || 20,
         bit_position_seed: parseInt(document.getElementById('bit-position-seed').value) || 42,
-        amplitude: parseFloat(document.getElementById('embedding-amplitude').value) || 0.01,
+        amplitude: parseFloat(document.getElementById('embedding-amplitude').value || '0'), // 允许0值
         embedding_layers: (document.getElementById('embedding-layers').value || 'conv1,conv2').split(',').map(s => s.trim()).filter(Boolean)
     };
 
-    // 后门水印参数
+    // 后门水印参数 - 正确处理0值
     const backdoor_config = {
         sampling_strategy: document.getElementById('sampling-strategy').value || 'random',
         trigger_strategy: document.getElementById('trigger-strategy').value || 'noise_injection',
-        num_samples: parseInt(document.getElementById('num-samples').value) || 10,
+        num_samples: parseInt(document.getElementById('num-samples').value || '0'), // 允许0值
         noise_intensity: parseFloat(document.getElementById('noise-intensity').value) || 0.1,
         trigger_size: parseInt(document.getElementById('trigger-size').value) || 4
     };
-    backdoor_config.num_samples = Math.max(5, Math.min(20, backdoor_config.num_samples));
+    // 移除强制限制，允许0值
+    // backdoor_config.num_samples = Math.max(5, Math.min(20, backdoor_config.num_samples));
+
+    // 创建综合水印（包含特征和后门水印）
+    const watermarkRequestData = {
+        owner_id,
+        model_id,
+        model_architecture,
+        config: { 
+            watermark_type: 'both',
+            feature_config,
+            backdoor_config 
+        }
+    };
+    
+    console.log('[DEBUG] 调用创建水印API:', watermarkRequestData);
+    console.log('[DEBUG] 特征水印配置:', JSON.stringify(feature_config, null, 2));
+    console.log('[DEBUG] 后门水印配置:', JSON.stringify(backdoor_config, null, 2));
+    
+    // 启动异步创建任务
+    startWatermarkCreationTask(taskKey, watermarkRequestData);
+}
+
+// 启动水印创建异步任务
+async function startWatermarkCreationTask(taskKey, requestData) {
+    // 记录任务开始
+    watermarkCreationTasks.set(taskKey, {
+        status: 'starting',
+        progress: 0,
+        startTime: Date.now(),
+        modelId: requestData.model_id
+    });
+
+    // 显示非阻塞进度提示
+    showWatermarkCreationProgress(taskKey);
+    showToast(`开始创建水印 "${requestData.model_id}"，可继续操作其他功能`, 'info');
+
+    // 模拟渐进式进度更新
+    const progressInterval = setInterval(() => {
+        const task = watermarkCreationTasks.get(taskKey);
+        if (!task || task.status !== 'creating') {
+            clearInterval(progressInterval);
+            return;
+        }
+        
+        // 渐进式增加进度
+        if (task.progress < 90) {
+            task.progress += Math.random() * 10;
+            task.progress = Math.min(task.progress, 90);
+            watermarkCreationTasks.set(taskKey, task);
+            updateWatermarkProgress(taskKey);
+        }
+    }, 2000);
 
     try {
-        showLoading(true);
+        // 更新任务状态为创建中
+        watermarkCreationTasks.set(taskKey, {
+            ...watermarkCreationTasks.get(taskKey),
+            status: 'creating',
+            progress: 15
+        });
+        updateWatermarkProgress(taskKey);
 
-        // 1) 生成并保存特征水印（txt）
-        const featureRequestData = {
-            owner_id,
-            model_id,
-            model_architecture,
-            config: { watermark_type: 'feature', feature_config }
-        };
-        console.log('[DEBUG] 调用生成并保存特征水印:', featureRequestData);
-        const featureSave = await fedIPRAPI.generateAndSaveFeature(featureRequestData);
+        // 调用后端API（异步）
+        const result = await fedIPRAPI.createWatermark(requestData);
 
-        // 2) 生成并保存后门水印（png）
-        const backdoorRequestData = {
-            owner_id,
-            model_id,
-            model_architecture,
-            config: { watermark_type: 'backdoor', backdoor_config }
-        };
-        console.log('[DEBUG] 调用生成并保存后门水印:', backdoorRequestData);
-        console.log('[DEBUG] 后门水印配置详情:', JSON.stringify(backdoor_config, null, 2));
-        console.log('[DEBUG] noise_intensity 参数值:', backdoor_config.noise_intensity);
-        const backdoorSave = await fedIPRAPI.generateAndSaveBackdoor(backdoorRequestData);
+        // 清理进度模拟
+        clearInterval(progressInterval);
 
-        showToast('两种水印生成并保存成功！', 'success');
-        console.log('保存结果:', featureSave, backdoorSave);
+        // 成功完成
+        watermarkCreationTasks.set(taskKey, {
+            ...watermarkCreationTasks.get(taskKey),
+            status: 'completed',
+            progress: 100,
+            result: result
+        });
+        updateWatermarkProgress(taskKey);
 
-        // 可选：刷新列表或展示路径
-        await loadWatermarks();
+        showToast(`水印 "${requestData.model_id}" 创建成功！`, 'success');
+        console.log('创建结果:', result);
+
+        // 延迟刷新水印列表
+        setTimeout(async () => {
+            await loadWatermarks();
+            // 3秒后自动清理任务记录
+            setTimeout(() => {
+                watermarkCreationTasks.delete(taskKey);
+                hideWatermarkCreationProgress(taskKey);
+            }, 3000);
+        }, 500);
+
     } catch (error) {
+        // 清理进度模拟
+        clearInterval(progressInterval);
+        
+        // 失败处理
+        watermarkCreationTasks.set(taskKey, {
+            ...watermarkCreationTasks.get(taskKey),
+            status: 'failed',
+            progress: 0,
+            error: error.message || 'Unknown error'
+        });
+        updateWatermarkProgress(taskKey);
+
         const message = APIErrorHandler.handle(error, 'creating watermark');
-        showToast('创建水印失败: ' + message, 'error');
+        showToast(`水印 "${requestData.model_id}" 创建失败: ${message}`, 'error');
         console.error('[DEBUG] 创建水印异常:', error);
-    } finally {
-        showLoading(false);
+
+        // 5秒后清理失败任务
+        setTimeout(() => {
+            watermarkCreationTasks.delete(taskKey);
+            hideWatermarkCreationProgress(taskKey);
+        }, 5000);
+    }
+}
+
+// 显示水印创建进度
+function showWatermarkCreationProgress(taskKey) {
+    const task = watermarkCreationTasks.get(taskKey);
+    if (!task) return;
+
+    // 检查是否已有进度条
+    let progressContainer = document.getElementById(`watermark-progress-${taskKey}`);
+    if (!progressContainer) {
+        // 创建进度显示容器
+        const tasksContainer = document.getElementById('watermark-tasks-container');
+        if (!tasksContainer) return;
+
+        const progressHtml = `
+            <div id="watermark-progress-${taskKey}" class="alert alert-info mb-3" style="border-left: 4px solid #0d6efd; transition: opacity 0.3s;">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <i class="fas fa-spinner fa-spin me-2"></i>
+                        <strong>创建水印:</strong> ${task.modelId}
+                        <span id="progress-status-${taskKey}" class="ms-2 badge bg-primary">准备中</span>
+                    </div>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="cancelWatermarkCreation('${taskKey}')" title="取消任务">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="mt-2">
+                    <div class="progress" style="height: 8px;">
+                        <div id="progress-bar-${taskKey}" class="progress-bar progress-bar-striped progress-bar-animated bg-info" 
+                             role="progressbar" style="width: 0%"></div>
+                    </div>
+                    <small id="progress-text-${taskKey}" class="text-muted mt-1 d-block">正在初始化...</small>
+                </div>
+            </div>
+        `;
+
+        // 插入到任务容器
+        tasksContainer.insertAdjacentHTML('beforeend', progressHtml);
+    }
+
+    updateWatermarkProgress(taskKey);
+}
+
+// 更新水印创建进度
+function updateWatermarkProgress(taskKey) {
+    const task = watermarkCreationTasks.get(taskKey);
+    if (!task) return;
+
+    const statusElement = document.getElementById(`progress-status-${taskKey}`);
+    const progressBar = document.getElementById(`progress-bar-${taskKey}`);
+    const progressText = document.getElementById(`progress-text-${taskKey}`);
+
+    if (!statusElement || !progressBar || !progressText) return;
+
+    // 计算耗时
+    const elapsed = task.startTime ? Math.round((Date.now() - task.startTime) / 1000) : 0;
+
+    // 更新状态和进度
+    switch (task.status) {
+        case 'starting':
+            statusElement.textContent = '准备中';
+            statusElement.className = 'ms-2 badge bg-info';
+            progressBar.style.width = '5%';
+            progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-info';
+            progressText.textContent = '正在初始化水印创建参数...';
+            break;
+        case 'creating':
+            statusElement.textContent = '创建中';
+            statusElement.className = 'ms-2 badge bg-warning';
+            progressBar.style.width = `${Math.round(task.progress)}%`;
+            progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-warning';
+            
+            // 根据进度显示不同的阶段
+            if (task.progress < 30) {
+                progressText.textContent = '正在生成特征水印位模式...';
+            } else if (task.progress < 60) {
+                progressText.textContent = '正在创建后门触发集样本...';
+            } else if (task.progress < 90) {
+                progressText.textContent = '正在计算嵌入矩阵和验证密钥...';
+            } else {
+                progressText.textContent = '正在保存水印数据...';
+            }
+            
+            if (elapsed > 0) {
+                progressText.textContent += ` (${elapsed}秒)`;
+            }
+            break;
+        case 'completed':
+            statusElement.textContent = '已完成';
+            statusElement.className = 'ms-2 badge bg-success';
+            progressBar.style.width = '100%';
+            progressBar.className = 'progress-bar bg-success';
+            progressText.textContent = `水印创建成功！ (耗时 ${elapsed}秒)`;
+            // 更改图标
+            const container = document.getElementById(`watermark-progress-${taskKey}`);
+            if (container) {
+                const icon = container.querySelector('.fa-spinner');
+                if (icon) {
+                    icon.className = 'fas fa-check-circle text-success me-2';
+                }
+                container.classList.remove('alert-info');
+                container.classList.add('alert-success');
+                container.style.borderLeft = '4px solid #198754';
+            }
+            break;
+        case 'failed':
+            statusElement.textContent = '失败';
+            statusElement.className = 'ms-2 badge bg-danger';
+            progressBar.style.width = '0%';
+            progressBar.className = 'progress-bar bg-danger';
+            progressText.textContent = `创建失败: ${task.error}`;
+            if (elapsed > 0) {
+                progressText.textContent += ` (耗时 ${elapsed}秒)`;
+            }
+            // 更改图标和样式
+            const failContainer = document.getElementById(`watermark-progress-${taskKey}`);
+            if (failContainer) {
+                const icon = failContainer.querySelector('.fa-spinner');
+                if (icon) {
+                    icon.className = 'fas fa-exclamation-triangle text-danger me-2';
+                }
+                failContainer.classList.remove('alert-info');
+                failContainer.classList.add('alert-danger');
+                failContainer.style.borderLeft = '4px solid #dc3545';
+            }
+            break;
+        case 'cancelled':
+            statusElement.textContent = '已取消';
+            statusElement.className = 'ms-2 badge bg-secondary';
+            progressBar.style.width = '0%';
+            progressBar.className = 'progress-bar bg-secondary';
+            progressText.textContent = `任务已取消 (耗时 ${elapsed}秒)`;
+            // 更改图标和样式
+            const cancelContainer = document.getElementById(`watermark-progress-${taskKey}`);
+            if (cancelContainer) {
+                const icon = cancelContainer.querySelector('.fa-spinner');
+                if (icon) {
+                    icon.className = 'fas fa-ban text-secondary me-2';
+                }
+                cancelContainer.classList.remove('alert-info');
+                cancelContainer.classList.add('alert-secondary');
+                cancelContainer.style.borderLeft = '4px solid #6c757d';
+            }
+            break;
+    }
+}
+
+// 取消水印创建任务
+function cancelWatermarkCreation(taskKey) {
+    const task = watermarkCreationTasks.get(taskKey);
+    if (!task) return;
+
+    if (task.status === 'creating' || task.status === 'starting') {
+        watermarkCreationTasks.set(taskKey, {
+            ...task,
+            status: 'cancelled',
+            progress: 0
+        });
+        
+        updateWatermarkProgress(taskKey);
+        showToast(`已取消水印 "${task.modelId}" 的创建任务`, 'warning');
+        
+        // 禁用取消按钮
+        const cancelBtn = document.querySelector(`#watermark-progress-${taskKey} button`);
+        if (cancelBtn) {
+            cancelBtn.disabled = true;
+            cancelBtn.innerHTML = '<i class="fas fa-check"></i> 已取消';
+        }
+        
+        // 2秒后清理
+        setTimeout(() => {
+            watermarkCreationTasks.delete(taskKey);
+            hideWatermarkCreationProgress(taskKey);
+        }, 2000);
+    }
+}
+
+// 隐藏水印创建进度
+function hideWatermarkCreationProgress(taskKey) {
+    const progressContainer = document.getElementById(`watermark-progress-${taskKey}`);
+    if (progressContainer) {
+        progressContainer.style.opacity = '0';
+        setTimeout(() => {
+            progressContainer.remove();
+        }, 300);
     }
 }
 
@@ -511,8 +1030,18 @@ async function backdoorWatermarkGenerator(owner_id, model_id, backdoor_config) {
 // 加载水印列表
 async function loadWatermarks() {
     try {
-        const result = await fedIPRAPI.getWatermarks();
+        // 获取当前登录用户的ID
+        const currentUser = getCurrentUser();
+        const owner_id = currentUser ? currentUser.username : null;
+        
+        // 如果有当前用户，只加载该用户的水印
+        const result = await fedIPRAPI.getWatermarks(owner_id);
         watermarks = result.watermarks || [];
+        
+        console.log(`加载水印列表完成: ${watermarks.length} 个水印 ${owner_id ? `(用户: ${owner_id})` : '(所有用户)'}`);
+        
+        // 更新水印数量统计
+        updateWatermarkCount(watermarks.length);
         
         renderWatermarkList();
         updateWatermarkOptions();
@@ -520,57 +1049,137 @@ async function loadWatermarks() {
     } catch (error) {
         console.error('Failed to load watermarks:', error);
         showToast('加载水印列表失败: ' + APIErrorHandler.handle(error), 'error');
+        // 加载失败时将水印数量设为0
+        updateWatermarkCount(0);
+    }
+}
+
+// 获取当前用户信息
+function getCurrentUser() {
+    const storedUser = localStorage.getItem('fedIPR_user');
+    if (storedUser) {
+        try {
+            return JSON.parse(storedUser);
+        } catch (e) {
+            console.warn('解析用户信息失败:', e);
+            return null;
+        }
+    }
+    return null;
+}
+
+// 切换用户
+function switchUser(username) {
+    const user = {
+        username: username,
+        role: 'client',
+        email: `${username}@example.com`
+    };
+    
+    // 保存到localStorage
+    localStorage.setItem('fedIPR_user', JSON.stringify(user));
+    
+    // 更新UI
+    updateUserUI(user);
+    
+    // 初始化用户界面
+    initializeUserInterface();
+    
+    // 重新加载水印列表
+    if (currentSection === 'watermark') {
+        loadWatermarks();
+    }
+    
+    showToast(`已切换到用户: ${username}`, 'success');
+}
+
+// 更新用户UI
+function updateUserUI(user) {
+    const usernameElement = document.getElementById('current-username');
+    if (usernameElement) {
+        usernameElement.textContent = user.username;
     }
 }
 
 // 显示水印可视化
 async function displayWatermarkVisualization(watermarkId) {
     try {
-        showLoading(true);
-        const result = await fedIPRAPI.getWatermarkVisualization(watermarkId, 'both');
-        
-        const visualizationArea = document.getElementById('visualization-area');
-        if (!visualizationArea) return;
-        
-        let content = '<h5>水印可视化</h5>';
-        
-        if (result.backdoor_visualization) {
-            content += `
-                <div class="mb-3">
-                    <h6>后门水印样本</h6>
-                    <img src="data:image/png;base64,${result.backdoor_visualization}" 
-                         class="img-fluid" alt="后门水印样本" style="max-width: 400px;">
-                </div>
-            `;
+        // 查找对应的水印数据
+        const watermark = watermarks.find(w => w.watermark_id === watermarkId);
+        if (!watermark) {
+            showToast('未找到指定的水印数据', 'warning');
+            return;
         }
         
-        if (result.feature_visualization) {
-            content += `
-                <div class="mb-3">
-                    <h6>特征水印位置热力图</h6>
-                    <img src="data:image/png;base64,${result.feature_visualization}" 
-                         class="img-fluid" alt="特征水印热力图" style="max-width: 400px;">
-                </div>
-            `;
+        // 确定水印类型
+        let visualizationType = '';
+        if (watermark.watermark_type === 'backdoor') {
+            visualizationType = 'backdoor';
+        } else if (watermark.watermark_type === 'feature') {
+            visualizationType = 'feature';
+        } else if (watermark.watermark_type === 'both') {
+            // 对于混合水印，优先显示特征水印（更丰富的可视化效果）
+            visualizationType = 'feature';
+        } else {
+            showToast('未知的水印类型', 'warning');
+            return;
         }
         
-        if (result.statistics) {
-            content += `
-                <div class="mb-3">
-                    <h6>统计信息</h6>
-                    <pre class="bg-light p-2 small">${JSON.stringify(result.statistics, null, 2)}</pre>
-                </div>
-            `;
+        // 切换到水印管理面板（如果不在的话）
+        const currentSection = document.querySelector('.content-section.active');
+        const watermarkSection = document.getElementById('watermark-section');
+        if (currentSection && currentSection.id !== 'watermark-section') {
+            // 隐藏当前面板
+            currentSection.classList.remove('active');
+            // 显示水印管理面板
+            watermarkSection.classList.add('active');
+            // 更新导航状态
+            document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
+            document.querySelector('[data-section="watermark"]').classList.add('active');
         }
         
-        visualizationArea.innerHTML = content;
-        visualizationArea.style.display = 'block';
+        // 设置可视化类型选择器
+        const visualizationSelect = document.getElementById('visualization-watermark-select');
+        if (visualizationSelect) {
+            visualizationSelect.value = visualizationType;
+        }
+        
+        // 滚动到可视化面板
+        const visualizationPanel = document.querySelector('#watermark-section .row.mt-4');
+        if (visualizationPanel) {
+            visualizationPanel.scrollIntoView({ 
+                behavior: 'smooth', 
+                block: 'start' 
+            });
+        }
+        
+        // 等待一下再加载可视化，确保面板切换完成
+        setTimeout(async () => {
+            try {
+                // 直接调用可视化函数，传入水印ID和类型
+                if (typeof loadWatermarkVisualization === 'function') {
+                    await loadWatermarkVisualization(watermarkId, visualizationType);
+                } else {
+                    // 如果函数不存在，直接调用对应的渲染函数
+                    if (visualizationType === 'backdoor') {
+                        await renderBackdoorWatermarkVisualization(watermarkId);
+                    } else {
+                        await renderFeatureWatermarkVisualization(watermarkId);
+                    }
+                }
+                
+                // 显示成功提示
+                showToast(`已显示水印 "${watermark.model_id}" 的${visualizationType === 'backdoor' ? '后门' : '特征'}水印可视化`, 'success');
+                
+            } catch (error) {
+                console.error('可视化加载失败:', error);
+                showToast('可视化加载失败: ' + error.message, 'error');
+            }
+        }, 300);
         
     } catch (error) {
-        console.error('Failed to get visualization:', error);
-        showToast('获取可视化失败: ' + APIErrorHandler.handle(error), 'error');
-    } finally {
-        showLoading(false);
+        console.error('显示水印可视化失败:', error);
+        showToast('显示可视化失败: ' + APIErrorHandler.handle(error), 'error');
     }
 }
 
@@ -583,52 +1192,132 @@ function renderWatermarkList() {
             <div class="text-center text-muted">
                 <i class="fas fa-inbox fa-2x"></i>
                 <p class="mt-2">暂无水印记录</p>
+                <p class="small">请先创建水印</p>
             </div>
         `;
         return;
     }
     
     container.innerHTML = watermarks.map(watermark => {
-        const watermarkTypeText = watermark.watermark_type === 'backdoor' ? '后门水印' : '特征水印';
-        const typeClass = watermark.watermark_type === 'backdoor' ? 'bg-warning' : 'bg-success';
+        // 根据实际配置参数动态确定水印类型
+        let watermarkTypeText, typeClass;
         
+        // 获取配置参数值
+        let featureAmplitude = 0;
+        let backdoorSamples = 0;
+        
+        // 检查特征水印嵌入强度
+        if (watermark.config && watermark.config.feature && 
+            watermark.config.feature.embedding_amplitude !== undefined && 
+            watermark.config.feature.embedding_amplitude !== null) {
+            featureAmplitude = watermark.config.feature.embedding_amplitude;
+        }
+        
+        // 检查后门水印采样数量
+        if (watermark.config && watermark.config.backdoor && 
+            watermark.config.backdoor.num_samples !== undefined && 
+            watermark.config.backdoor.num_samples !== null) {
+            backdoorSamples = watermark.config.backdoor.num_samples;
+        }
+        
+        // 根据判断标准设置标签
+        if (featureAmplitude !== 0 && backdoorSamples !== 0) {
+            // 特征水印嵌入强度不为0 且 后门水印采样数量不为0
+            watermarkTypeText = '混合水印';
+            typeClass = 'bg-primary';
+        } else if (featureAmplitude === 0 && backdoorSamples !== 0) {
+            // 特征水印嵌入强度为0 且 后门水印采样数量不为0
+            watermarkTypeText = '后门水印';
+            typeClass = 'bg-warning';
+        } else if (featureAmplitude !== 0 && backdoorSamples === 0) {
+            // 特征水印嵌入强度不为0 且 后门水印采样数量为0
+            watermarkTypeText = '特征水印';
+            typeClass = 'bg-success';
+        } else {
+            // 特征水印嵌入强度为0 且 后门水印采样数量为0
+            watermarkTypeText = '无水印';
+            typeClass = 'bg-secondary';
+        }
+        
+        // 构建配置信息显示 - 根据水印类型显示不同的标签
         let configInfo = '';
-        if (watermark.watermark_type === 'backdoor' && watermark.backdoor_config) {
-            configInfo = `
-                <span class="badge bg-info">${watermark.backdoor_config.sampling_strategy}</span>
-                <span class="badge bg-secondary">${watermark.backdoor_config.sample_size} 样本</span>
-            `;
-        } else if (watermark.watermark_type === 'feature' && watermark.feature_config) {
-            configInfo = `
-                <span class="badge bg-info">${watermark.feature_config.num_bits} bits</span>
-                <span class="badge bg-secondary">强度: ${watermark.feature_config.embedding_strength}</span>
-            `;
+        
+        if (watermarkTypeText === '无水印') {
+            // 无水印：不显示任何配置标签
+            configInfo = '';
+        } else if (watermarkTypeText === '特征水印') {
+            // 特征水印：只显示位数和嵌入强度
+            if (watermark.config && watermark.config.feature) {
+                const fc = watermark.config.feature;
+                configInfo += `<span class="badge bg-info me-1">位数: ${fc.num_bits || 20}</span>`;
+                if (fc.embedding_amplitude !== undefined) {
+                    configInfo += `<span class="badge bg-secondary me-1">强度: ${fc.embedding_amplitude}</span>`;
+                }
+            }
+        } else if (watermarkTypeText === '后门水印') {
+            // 后门水印：只显示采样数量和触发器
+            if (watermark.config && watermark.config.backdoor) {
+                const bc = watermark.config.backdoor;
+                configInfo += `<span class="badge bg-warning me-1">采样: ${bc.num_samples || 10}</span>`;
+                if (bc.trigger_size) {
+                    configInfo += `<span class="badge bg-secondary me-1">触发器: ${bc.trigger_size}px</span>`;
+                }
+            }
+        } else if (watermarkTypeText === '混合水印') {
+            // 混合水印：显示所有标签
+            if (watermark.config) {
+                if (watermark.config.feature) {
+                    const fc = watermark.config.feature;
+                    configInfo += `<span class="badge bg-info me-1">位数: ${fc.num_bits || 20}</span>`;
+                    if (fc.embedding_amplitude !== undefined) {
+                        configInfo += `<span class="badge bg-secondary me-1">强度: ${fc.embedding_amplitude}</span>`;
+                    }
+                }
+                if (watermark.config.backdoor) {
+                    const bc = watermark.config.backdoor;
+                    configInfo += `<span class="badge bg-warning me-1">采样: ${bc.num_samples || 10}</span>`;
+                    if (bc.trigger_size) {
+                        configInfo += `<span class="badge bg-secondary me-1">触发器: ${bc.trigger_size}px</span>`;
+                    }
+                }
+            }
         }
         
         return `
-            <div class="watermark-item">
+            <div class="watermark-item border rounded p-3 mb-2">
                 <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <h6 class="mb-1">${watermark.model_id}</h6>
-                        <p class="mb-1 text-muted">${watermark.owner_id}</p>
+                    <div class="flex-grow-1">
+                        <h6 class="mb-1">
+                            <i class="fas fa-fingerprint text-primary me-1"></i>
+                            ${watermark.model_id}
+                        </h6>
+                        <p class="mb-1 text-muted small">
+                            <i class="fas fa-user me-1"></i>
+                            所有者: ${watermark.owner_id}
+                        </p>
+                        <p class="mb-2 text-muted small">
+                            <i class="fas fa-key me-1"></i>
+                            ID: <code>${watermark.watermark_id}</code>
+                        </p>
                         <div class="watermark-meta">
-                            <span class="badge bg-primary">${watermark.model_architecture}</span>
-                            <span class="badge ${typeClass}">${watermarkTypeText}</span>
+                            <span class="badge bg-outline-primary me-1">${watermark.model_architecture || 'unknown'}</span>
+                            <span class="badge ${typeClass} me-1 watermark-type-badge">${watermarkTypeText}</span>
                             ${configInfo}
                         </div>
                     </div>
-                    <div>
-                        <button class="btn btn-sm btn-outline-info me-1" onclick="displayWatermarkVisualization('${watermark.id}')">
+                    <div class="d-flex flex-column">
+                        <button class="btn btn-sm btn-outline-info mb-1" onclick="displayWatermarkVisualization('${watermark.watermark_id}')" title="在可视化面板中显示">
                             <i class="fas fa-eye"></i>
                         </button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="deleteWatermark('${watermark.id}')">
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteWatermark('${watermark.watermark_id}')" title="删除水印">
                             <i class="fas fa-trash"></i>
                         </button>
                     </div>
                 </div>
-                <div class="mt-2">
+                <div class="mt-2 pt-2 border-top">
                     <small class="text-muted">
-                        创建时间: ${new Date(watermark.created_at).toLocaleString('zh-CN')}
+                        <i class="fas fa-clock me-1"></i>
+                        创建时间: ${new Date(watermark.creation_timestamp).toLocaleString('zh-CN')}
                     </small>
                 </div>
             </div>
@@ -647,6 +1336,57 @@ function updateWatermarkOptions() {
         option.textContent = `${watermark.model_id} (${watermark.owner_id})`;
         select.appendChild(option);
     });
+    
+    // 同时更新可视化面板的特定水印选择器
+    updateVisualizationWatermarkOptions();
+}
+
+// 更新可视化面板的水印选择器
+function updateVisualizationWatermarkOptions() {
+    const select = document.getElementById('visualization-specific-watermark-select');
+    if (!select) return;
+    
+    select.innerHTML = '<option value="">选择特定水印 (可选)</option>';
+    
+    watermarks.forEach(watermark => {
+        const option = document.createElement('option');
+        option.value = watermark.watermark_id;
+        
+        // 根据实际配置参数动态判断水印类型
+        let typeLabel = '';
+        
+        // 获取配置参数值
+        let featureAmplitude = 0;
+        let backdoorSamples = 0;
+        
+        // 检查特征水印嵌入强度
+        if (watermark.config && watermark.config.feature && 
+            watermark.config.feature.embedding_amplitude !== undefined && 
+            watermark.config.feature.embedding_amplitude !== null) {
+            featureAmplitude = watermark.config.feature.embedding_amplitude;
+        }
+        
+        // 检查后门水印采样数量
+        if (watermark.config && watermark.config.backdoor && 
+            watermark.config.backdoor.num_samples !== undefined && 
+            watermark.config.backdoor.num_samples !== null) {
+            backdoorSamples = watermark.config.backdoor.num_samples;
+        }
+        
+        // 根据判断标准设置类型标签
+        if (featureAmplitude !== 0 && backdoorSamples !== 0) {
+            typeLabel = '[混合]';
+        } else if (featureAmplitude === 0 && backdoorSamples !== 0) {
+            typeLabel = '[后门]';
+        } else if (featureAmplitude !== 0 && backdoorSamples === 0) {
+            typeLabel = '[特征]';
+        } else {
+            typeLabel = '[无水印]';
+        }
+        
+        option.textContent = `${typeLabel} ${watermark.model_id} (${watermark.owner_id})`;
+        select.appendChild(option);
+    });
 }
 
 // 删除水印
@@ -655,15 +1395,32 @@ async function deleteWatermark(watermarkId) {
         return;
     }
     
+    console.log('开始删除水印:', watermarkId);
+    
+    // 设置操作进行中标记，避免交互检测干扰
+    isOperationInProgress = true;
+    
     try {
         showLoading(true);
-        await fedIPRAPI.deleteWatermark(watermarkId);
+        console.log('显示加载模态框');
+        
+        const response = await fedIPRAPI.deleteWatermark(watermarkId);
+        console.log('删除水印API响应:', response);
+        
         showToast('水印删除成功！', 'success');
         await loadWatermarks();
+        console.log('刷新水印列表完成');
+        
     } catch (error) {
+        console.error('删除水印失败:', error);
         showToast('删除水印失败: ' + APIErrorHandler.handle(error), 'error');
     } finally {
+        console.log('隐藏加载模态框');
         showLoading(false);
+        
+        // 重置操作标记
+        isOperationInProgress = false;
+        console.log('删除水印操作完成');
     }
 }
 
@@ -866,14 +1623,8 @@ function handleSaveSettings(e) {
         autoRefresh
     }));
     
-    // 更新自动刷新
-    if (autoRefresh) {
-        startAutoRefresh();
-    } else {
-        stopAutoRefresh();
-    }
-    
-    showToast('设置已保存', 'success');
+    // 自动刷新功能已改为基于用户交互，不再依赖此选项
+    showToast('设置已保存（注：系统状态检查已改为基于用户交互触发）', 'success');
 }
 
 // 测试连接
@@ -980,10 +1731,64 @@ async function showSystemInfo() {
 // 显示/隐藏加载状态
 function showLoading(show) {
     const modal = document.getElementById('loadingModal');
+    if (!modal) {
+        console.error('找不到 loadingModal 元素');
+        return;
+    }
+    
     if (show) {
-        bootstrap.Modal.getOrCreateInstance(modal).show();
+        // 显示模态框
+        try {
+            const modalInstance = bootstrap.Modal.getOrCreateInstance(modal);
+            modalInstance.show();
+            console.log('显示加载模态框');
+        } catch (error) {
+            console.error('显示模态框失败:', error);
+        }
     } else {
-        bootstrap.Modal.getInstance(modal)?.hide();
+        // 隐藏模态框
+        try {
+            console.log('开始隐藏加载模态框');
+            
+            // 方法1: 尝试获取现有实例并隐藏
+            const modalInstance = bootstrap.Modal.getInstance(modal);
+            if (modalInstance) {
+                modalInstance.hide();
+                console.log('通过现有实例隐藏模态框');
+            } else {
+                // 方法2: 创建新实例并隐藏
+                const newInstance = bootstrap.Modal.getOrCreateInstance(modal);
+                newInstance.hide();
+                console.log('通过新实例隐藏模态框');
+            }
+            
+        } catch (error) {
+            console.error('隐藏模态框失败:', error);
+        }
+        
+        // 方法3: 强制清理模态框状态 (作为最后的保险措施)
+        setTimeout(() => {
+            try {
+                // 移除 Bootstrap 添加的类和样式
+                modal.classList.remove('show');
+                modal.style.display = 'none';
+                modal.setAttribute('aria-hidden', 'true');
+                modal.removeAttribute('aria-modal');
+                
+                // 清理 body 的模态状态
+                document.body.classList.remove('modal-open');
+                document.body.style.overflow = '';
+                document.body.style.paddingRight = '';
+                
+                // 移除可能残留的背景遮罩
+                const backdrops = document.querySelectorAll('.modal-backdrop');
+                backdrops.forEach(backdrop => backdrop.remove());
+                
+                console.log('强制清理模态框状态完成');
+            } catch (cleanupError) {
+                console.error('清理模态框状态失败:', cleanupError);
+            }
+        }, 200); // 给 Bootstrap 动画一些时间
     }
 }
 
@@ -1036,14 +1841,57 @@ function getToastColor(type) {
     return colors[type] || 'info';
 }
 
-// 启动自动刷新
+// 绑定用户交互检测事件
+function bindUserInteractionEvents() {
+    // 用户交互类型列表
+    const interactionEvents = ['click', 'submit', 'change', 'focus'];
+    
+    // 添加全局交互监听器
+    interactionEvents.forEach(eventType => {
+        document.addEventListener(eventType, debounce(onUserInteraction, 1000), true);
+    });
+    
+    // 导航切换时也检测
+    document.querySelectorAll('.nav-link[data-section]').forEach(link => {
+        link.addEventListener('click', debounce(onUserInteraction, 500));
+    });
+}
+
+// 用户交互处理函数
+async function onUserInteraction() {
+    // 如果有操作正在进行中，跳过状态检查
+    if (isOperationInProgress) {
+        console.log('操作进行中，跳过状态检查');
+        return;
+    }
+    
+    // 静默检查系统状态（不显示阻断模态）
+    try {
+        await checkSystemStatus(false);
+    } catch (error) {
+        console.log('背景状态检查失败:', error);
+        // 不显示错误提示，避免干扰用户
+    }
+}
+
+// 防抖函数，避免频繁检查
+function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        const later = () => {
+            clearTimeout(timeout);
+            func.apply(this, args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+    };
+}
+
+// 启动自动刷新（已禁用）
 function startAutoRefresh() {
+    // 不再启动定时刷新，改为基于用户交互
+    console.log('自动刷新已禁用，改为基于用户交互的状态检查');
     stopAutoRefresh();
-    refreshInterval = setInterval(async () => {
-        if (document.visibilityState === 'visible') {
-            await checkSystemStatus();
-        }
-    }, 30000); // 每30秒刷新一次
 }
 
 // 停止自动刷新
@@ -1054,12 +1902,12 @@ function stopAutoRefresh() {
     }
 }
 
-// 页面可见性变化处理
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-        checkSystemStatus();
-    }
-});
+// 移除页面可见性变化处理（不再需要）
+// document.addEventListener('visibilitychange', () => {
+//     if (document.visibilityState === 'visible') {
+//         checkSystemStatus(false);
+//     }
+// });
 
 // 加载保存的设置
 function loadSavedSettings() {
@@ -1074,9 +1922,7 @@ function loadSavedSettings() {
         document.getElementById('api-timeout').value = settings.timeout / 1000;
         document.getElementById('auto-refresh').checked = settings.autoRefresh;
         
-        if (settings.autoRefresh) {
-            startAutoRefresh();
-        }
+        // 注：自动刷新功能已改为基于用户交互，不再使用定时器
     }
 }
 

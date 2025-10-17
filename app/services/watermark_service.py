@@ -196,10 +196,33 @@ class BackdoorWatermarkGenerator:
                        f"trigger_strategy={self.config.trigger_strategy}, "
                        f"num_samples={self.config.num_samples}")
             
+            # 如果num_samples为0，返回空的后门水印数据
+            if self.config.num_samples == 0:
+                logger.info("num_samples为0，返回空的后门水印数据")
+                return BackdoorData(
+                    trigger_samples=[],
+                    sampling_metadata={
+                        "sampling_strategy": self.config.sampling_strategy.value,
+                        "num_samples": 0,
+                        "noise_intensity": self.config.noise_intensity,
+                        "trigger_strategy": self.config.trigger_strategy.value
+                    },
+                    class_mapping={},
+                    noise_pattern=[]
+                )
+            
+            # 生成确定性种子以确保一致性
+            seed_string = f"{owner_id}_{model_id}_{self.config.sampling_strategy.value}_{self.config.trigger_strategy.value}_{self.config.num_samples}_{self.config.noise_intensity}"
+            deterministic_seed = int(hashlib.sha256(seed_string.encode()).hexdigest()[:8], 16) % (2**31)
+            
+            # 设置随机种子确保一致性
+            np.random.seed(deterministic_seed)
+            logger.info(f"使用确定性种子: {deterministic_seed} (基于: {seed_string})")
+            
             # 加载数据集
             dataset = self.data_processor.load_cifar10_dataset()
             
-            # 随机采样数据并自动确定源类别
+            # 确定性采样数据
             all_samples = []
             for i in range(self.config.num_samples):
                 idx = np.random.randint(0, len(dataset))
@@ -210,11 +233,11 @@ class BackdoorWatermarkGenerator:
             source_classes = [label for _, label in all_samples]
             unique_source_classes = list(set(source_classes))
             
-            # 为每个源类别随机分配一个不同的目标类别
+            # 为每个源类别确定性分配一个不同的目标类别
             class_mapping = {}
             available_targets = list(range(10))  # CIFAR10 有10个类别
             
-            for source_class in unique_source_classes:
+            for source_class in sorted(unique_source_classes):  # 排序确保一致性
                 # 移除源类别，避免映射到自己
                 valid_targets = [t for t in available_targets if t != source_class]
                 target_class = np.random.choice(valid_targets)
@@ -222,7 +245,7 @@ class BackdoorWatermarkGenerator:
             
             # 生成触发集
             trigger_samples = []
-            noise_pattern = self._generate_noise_pattern()
+            noise_pattern = self._generate_noise_pattern()  # 现在使用确定性随机状态
             
             for image, original_label in all_samples:
                 target_label = class_mapping[original_label]
@@ -337,19 +360,41 @@ class BackdoorWatermarkGenerator:
             import matplotlib.pyplot as plt
             from matplotlib.patches import Rectangle
             
-            # 选择前6个样本进行可视化（2行3列）
-            num_samples = min(6, len(trigger_samples))
+            # 选择前20个样本进行可视化（2行10列）
+            num_samples = min(20, len(trigger_samples))
             samples_to_show = trigger_samples[:num_samples]
             
-            # 创建图形
-            fig, axes = plt.subplots(2, num_samples, figsize=(num_samples * 4, 8))
-            if num_samples == 1:
-                axes = axes.reshape(2, 1)
+            # 计算实际的行列数
+            cols = 10  # 固定10列
+            rows = 2   # 固定2行
+            actual_samples = min(num_samples, rows * cols)
             
-            fig.suptitle(f'Backdoor Watermark Visualization\nNoise Intensity: {self.config.noise_intensity} | Strategy: {self.config.trigger_strategy.value}', 
-                        fontsize=16, fontweight='bold')
+            # 创建图形 - 调整figsize以适应更多列
+            fig, axes = plt.subplots(rows, cols, figsize=(cols * 2.5, rows * 3))
+            if cols == 1:
+                axes = axes.reshape(rows, 1)
+            
+            # 调整第一行的位置向下移动
+            for ax_row in axes:
+                for ax in ax_row:
+                    pos = ax.get_position()
+                    # 第一行(索引0)向下移动，第二行相应调整
+                    if ax in axes[0]:  # 第一行
+                        ax.set_position([pos.x0, pos.y0 - 0.03, pos.width, pos.height])  # 向下移动约10px
+                    else:  # 第二行
+                        ax.set_position([pos.x0, pos.y0 - 0.015, pos.width, pos.height])  # 稍微向下移动保持间距
+            
+            fig.suptitle(f'Backdoor Watermark Visualization (2×10 Layout)\nNoise Intensity: {self.config.noise_intensity} | Strategy: {self.config.trigger_strategy.value}', 
+                        fontsize=14, fontweight='bold')
             
             for i, sample in enumerate(samples_to_show):
+                if i >= actual_samples:  # 限制在实际网格范围内
+                    break
+                    
+                # 计算当前样本在网格中的位置
+                col = i % cols
+                row = 0  # 第一行显示原始图片
+                
                 try:
                     # 解码原始图片和后门图片
                     original_b64 = sample['original_image']
@@ -365,43 +410,53 @@ class BackdoorWatermarkGenerator:
                     original_class = self.CIFAR10_CLASSES[original_label]
                     target_class = self.CIFAR10_CLASSES[target_label]
                     
-                    # 显示原始图片
-                    axes[0, i].imshow(original_img)
-                    axes[0, i].set_title(f'Original\nClass: {original_class}', fontsize=10, fontweight='bold')
-                    axes[0, i].axis('off')
+                    # 显示原始图片（第一行）
+                    axes[0, col].imshow(original_img)
+                    axes[0, col].set_title(f'Original\n{original_class}', fontsize=8, fontweight='bold')
+                    axes[0, col].axis('off')
                     # 添加绿色边框表示原始图片
                     rect = Rectangle((0, 0), original_img.shape[1]-1, original_img.shape[0]-1, 
-                                   linewidth=3, edgecolor='green', facecolor='none')
-                    axes[0, i].add_patch(rect)
+                                   linewidth=2, edgecolor='green', facecolor='none')
+                    axes[0, col].add_patch(rect)
                     
-                    # 显示后门图片
-                    axes[1, i].imshow(triggered_img)
-                    axes[1, i].set_title(f'Backdoored\nTarget: {target_class}', fontsize=10, fontweight='bold')
-                    axes[1, i].axis('off')
+                    # 显示后门图片（第二行）
+                    axes[1, col].imshow(triggered_img)
+                    axes[1, col].set_title(f'Backdoored\n{target_class}', fontsize=8, fontweight='bold')
+                    axes[1, col].axis('off')
                     # 添加红色边框表示后门图片
                     rect = Rectangle((0, 0), triggered_img.shape[1]-1, triggered_img.shape[0]-1, 
-                                   linewidth=3, edgecolor='red', facecolor='none')
-                    axes[1, i].add_patch(rect)
+                                   linewidth=2, edgecolor='red', facecolor='none')
+                    axes[1, col].add_patch(rect)
                     
                 except Exception as e:
                     logger.warning(f"Failed to process sample {i}: {e}")
                     # 显示错误占位图
-                    for row in range(2):
-                        axes[row, i].text(0.5, 0.5, 'Error\nLoading\nImage', 
-                                        ha='center', va='center', transform=axes[row, i].transAxes)
-                        axes[row, i].axis('off')
+                    axes[0, col].text(0.5, 0.5, 'Error\nLoading\nImage', 
+                                    ha='center', va='center', transform=axes[0, col].transAxes, fontsize=8)
+                    axes[0, col].axis('off')
+                    axes[1, col].text(0.5, 0.5, 'Error\nLoading\nImage', 
+                                    ha='center', va='center', transform=axes[1, col].transAxes, fontsize=8)
+                    axes[1, col].axis('off')
+            
+            # 隐藏未使用的子图
+            for i in range(actual_samples, rows * cols):
+                row = i // cols
+                col = i % cols
+                if row < rows and col < cols:
+                    axes[row, col].axis('off')
             
             # 添加图例和说明
-            fig.text(0.02, 0.97, '🟢 Original Images', fontsize=12, color='green', fontweight='bold')
-            fig.text(0.02, 0.92, '🔴 Backdoored Images', fontsize=12, color='red', fontweight='bold')
+            fig.text(0.02, 0.97, '🟢 Original Images (Top Row)', fontsize=10, color='green', fontweight='bold')
+            fig.text(0.02, 0.94, '🔴 Backdoored Images (Bottom Row)', fontsize=10, color='red', fontweight='bold')
             
             # 添加统计信息
             unique_mappings = len(set(class_mapping.values()))
-            fig.text(0.02, 0.05, f'Samples: {num_samples} | Unique Mappings: {unique_mappings} | Noise: {self.config.noise_intensity}', 
-                    fontsize=10, style='italic')
+            fig.text(0.02, 0.03, f'Samples: {actual_samples}/20 | Layout: 2×10 | Unique Mappings: {unique_mappings} | Noise: {self.config.noise_intensity}', 
+                    fontsize=9, style='italic')
             
             plt.tight_layout()
-            plt.subplots_adjust(top=0.88, bottom=0.12)
+            # 调整整体布局：为位置调整留出空间
+            plt.subplots_adjust(top=0.86, bottom=0.12, left=0.02, right=0.98, hspace=0.5, wspace=0.1)
             
             # 保存为base64
             buffer = io.BytesIO()
@@ -455,8 +510,24 @@ class FeatureWatermarkGenerator:
     def generate_feature_watermark(self, owner_id: str, model_id: str) -> FeatureData:
         """生成特征水印"""
         try:
+            logger.info(f"开始生成特征水印 - Owner: {owner_id}, Model: {model_id}")
+            logger.info(f"特征配置参数: num_bits={self.config.num_bits}, "
+                       f"bit_position_seed={self.config.bit_position_seed}, "
+                       f"amplitude={self.config.amplitude}")
+            
+            # 如果num_bits为0，返回空的特征水印数据
+            if self.config.num_bits == 0:
+                logger.info("num_bits为0，返回空的特征水印数据")
+                return FeatureData(
+                    bit_pattern=[],
+                    embedding_matrix=[],
+                    layer_positions={},
+                    verification_key=self._generate_verification_key(owner_id, model_id)
+                )
+            
             # 设置随机种子以确保可重现性
             np.random.seed(self.config.bit_position_seed)
+            logger.info(f"使用确定性种子: {self.config.bit_position_seed} (特征水印)")
             
             # 生成水印位模式
             bit_pattern = self._generate_bit_pattern()

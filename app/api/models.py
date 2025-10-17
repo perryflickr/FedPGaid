@@ -44,7 +44,7 @@ class FeatureConfigModel(BaseModel):
 
 class WatermarkConfigModel(BaseModel):
 	watermark_type: Optional[str] = Field(
-		None, description="水印类型: 'backdoor' 或 'feature'"
+		None, description="水印类型: 'backdoor', 'feature', 或 'both'"
 	)
 	backdoor_config: Optional[BackdoorConfigModel] = None
 	feature_config: Optional[FeatureConfigModel] = None

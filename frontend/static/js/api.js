@@ -127,8 +127,9 @@ class FedIPRAPI {
     }
 
     // 获取水印列表
-    async getWatermarks() {
-        return this.get('/api/v1/watermark/list');
+    async getWatermarks(owner_id = null) {
+        const url = owner_id ? `/api/v1/watermark/list?owner_id=${encodeURIComponent(owner_id)}` : '/api/v1/watermark/list';
+        return this.get(url);
     }
 
     // 获取水印详情
