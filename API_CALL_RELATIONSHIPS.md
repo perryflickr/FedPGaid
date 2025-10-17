@@ -251,50 +251,82 @@ sequenceDiagram
     participant FE as 前端界面
     participant API as API网关
     participant WS as 水印服务
+    participant TS as 联邦训练服务
     participant VE as 验证引擎
     participant BS as 区块链服务
     participant DB as 数据库
     participant BC as 区块链网络
 
-    Note over FE,BC: 1. 水印创建阶段
+    Note over FE,BC: 1. 水印生成阶段
     FE->>API: POST /api/v1/watermark/create
+    Note right of FE: 水印管理模块
     API->>WS: create_watermark()
     WS->>WS: generate_passport()
+    WS->>WS: generate_backdoor_trigger()
+    WS->>WS: generate_feature_embedding()
     WS->>WS: sign_watermark()
     WS->>DB: 保存水印元数据
     WS-->>API: WatermarkResponse
-    API-->>FE: 水印创建成功
+    API-->>FE: 水印生成成功
 
-    Note over FE,BC: 2. 任务注册阶段
-    FE->>API: POST /api/v1/blockchain/task/register
+    Note over FE,BC: 2. 联邦训练与水印嵌入阶段
+    FE->>API: POST /api/v1/federated/train/start
+    Note right of FE: 联邦训练模块
+    API->>TS: start_federated_training()
     API->>BS: register_training_task()
-    BS->>BC: 智能合约调用
-    BC-->>BS: 交易哈希
-    BS-->>API: TaskRegistrationResponse
-    API-->>FE: 注册成功
+    BS->>BC: 注册训练任务
+    BC-->>BS: 任务注册哈希
+    
+    loop 训练轮次 (每个Epoch)
+        TS->>TS: 本地模型训练
+        TS->>WS: embed_watermark()
+        WS->>TS: 返回带水印模型
+        TS->>TS: 计算参数更新
+        TS->>BS: record_parameter_transfer()
+        BS->>BC: 记录参数到链上
+        BC-->>BS: 参数记录哈希
+        TS-->>API: 训练进度更新
+        API-->>FE: 实时进度展示
+    end
+    
+    TS-->>API: 训练完成
+    API-->>FE: 联邦训练结束
 
-    Note over FE,BC: 3. 模型验证阶段
-    FE->>API: POST /api/v1/verification/enhanced
+    Note over FE,BC: 3. 分级模型验证阶段
+    FE->>API: POST /api/v1/verification/verify
+    Note right of FE: 模型验证模块 - 初级验证
     API->>VE: verify_ownership()
-    VE->>VE: extract_features()
-    VE->>VE: verify_signature()
-    VE->>VE: calculate_similarity()
-    API->>BS: get_enhanced_confidence()
-    BS->>BC: 查询链上证据
-    BC-->>BS: 证据数据
-    BS-->>API: 增强置信度
-    API->>BS: record_verification_proof()
-    BS->>BC: 记录验证证明
-    BC-->>BS: 交易确认
-    BS-->>API: 证明记录成功
-    API-->>FE: 增强验证结果
+    VE->>VE: extract_watermark_features()
+    VE->>VE: verify_digital_signature()
+    VE->>VE: calculate_similarity_score()
+    VE->>VE: make_basic_decision()
+    VE-->>API: 基础验证结果
+    API-->>FE: 初级验证完成
 
-    Note over FE,BC: 4. 证据查询阶段
+    alt 需要高级验证
+        FE->>API: POST /api/v1/verification/enhanced
+        Note right of FE: 高级验证 - 区块链佐证
+        API->>BS: get_enhanced_confidence()
+        BS->>BC: 查询训练历史证据
+        BC-->>BS: 链上证据数据
+        BS->>BS: 计算置信度提升
+        BS-->>API: 增强置信度
+        API->>VE: 合并验证结果
+        VE-->>API: 最终验证结果
+        API->>BS: record_verification_proof()
+        BS->>BC: 记录验证证明
+        BC-->>BS: 验证记录哈希
+        API-->>FE: 高级验证完成
+    end
+
+    Note over FE,BC: 4. 区块链证据查询阶段
     FE->>API: GET /api/v1/blockchain/task/{id}/evidence
+    Note right of FE: 区块链模块
     API->>BS: get_task_evidence()
-    BS->>BC: 查询智能合约
-    BC-->>BS: 证据列表
-    BS-->>API: 格式化证据
+    BS->>BC: 查询智能合约事件
+    BC-->>BS: 证据链数据
+    BS->>BS: 格式化证据
+    BS-->>API: 完整证据链
     API-->>FE: 证据展示
 ```
 
@@ -302,7 +334,6 @@ sequenceDiagram
 
 | API端点 | 水印服务 | 验证引擎 | 区块链服务 | 数据库 | 外部系统 |
 |---------|----------|----------|------------|--------|----------|
-| `/health` | ❌ | ❌ | ❌ | ❌ | ❌ |
 | `/watermark/create` | ✅ | ❌ | ❌ | ✅ | ❌ |
 | `/watermark/embed` | ✅ | ❌ | ❌ | ❌ | ❌ |
 | `/verification/verify` | ❌ | ✅ | ⚠️ | ✅ | ❌ |

@@ -1,7 +1,7 @@
 """
 API端点定义
 """
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Request, Response
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Request, Response, BackgroundTasks
 from fastapi.responses import JSONResponse
 from typing import Dict, List, Optional, Any
 import logging
@@ -20,7 +20,8 @@ from .models import (
     UserRegisterRequest, UserLoginRequest, UserResponse, LoginResponse,
     RegisterResponse, TokenVerifyRequest, TokenVerifyResponse, UserUpdateRequest,
     WatermarkVisualizationRequest, BackdoorVisualization, FeatureVisualization,
-    WatermarkVisualizationResponse
+    WatermarkVisualizationResponse,
+    TrainStartRequest, TrainStartResponse, TrainProgress, LossBreakdown
 )
 from ..services.user_service import user_db_service
 from ..services.watermark_service import WatermarkService, WatermarkConfig
@@ -42,6 +43,8 @@ router = APIRouter()
 watermark_service = None
 verifier = None
 blockchain_service = None
+_training_store: Dict[str, Dict[str, Any]] = {}
+_training_logs: Dict[str, List[str]] = {}
 
 
 def get_watermark_service() -> WatermarkService:
@@ -71,12 +74,18 @@ def get_blockchain_service() -> BlockchainService:
     global blockchain_service
     if blockchain_service is None:
         # 可以从配置文件或环境变量加载配置
+        import os
         config = {
             "enabled": True,
-            "network": "development",  # 开发模式
-            "contract_address": "0x0000000000000000000000000000000000000000",
-            "gas_limit": 3000000,
-            "gas_price": 20000000000
+            "network": os.getenv("ETH_NETWORK", "development"),  # development/testnet/mainnet
+            "rpc_url": os.getenv("ETH_RPC_URL"),
+            "chain_id": int(os.getenv("ETH_CHAIN_ID", "0") or 0),
+            "contract_address": os.getenv("ETH_CONTRACT_ADDRESS", "0x0000000000000000000000000000000000000000"),
+            "owner_address": os.getenv("ETH_OWNER_ADDRESS"),
+            "owner_private_key": os.getenv("ETH_OWNER_PRIVATE_KEY"),
+            "gas_limit": int(os.getenv("ETH_GAS_LIMIT", "3000000")),
+            "gas_price_gwei": float(os.getenv("ETH_GAS_PRICE_GWEI", "20")),
+            "timeout": int(os.getenv("ETH_RPC_TIMEOUT", "30"))
         }
         blockchain_service = BlockchainService(config)
     return blockchain_service
@@ -113,6 +122,125 @@ async def get_system_status():
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat()
     }
+
+
+# ================================ 联邦训练相关API ================================
+
+async def _simulate_training(task_id: str, params: Dict[str, Any], blockchain_service: BlockchainService):
+    import asyncio
+    try:
+        epochs = int(params.get('epochs', 10))
+        progress = _training_store.get(task_id)
+        if not progress:
+            return
+        for epoch in range(1, epochs + 1):
+            # 模拟每个epoch的训练
+            await asyncio.sleep(1.0)
+            percent = epoch / epochs * 100.0
+            # 生成伪造的损失与精度
+            loss_original = max(0.1, 2.0 / epoch)
+            loss_backdoor = max(0.05, 0.5 / epoch)
+            loss_feature = max(0.05, 0.5 / epoch)
+            train_acc = min(0.99, 0.5 + epoch * 0.04)
+            val_acc = min(0.98, 0.45 + epoch * 0.04)
+
+            # 更新进度
+            progress.update({
+                'current_epoch': epoch,
+                'total_epochs': epochs,
+                'percent': percent,
+                'loss': LossBreakdown(original=loss_original, backdoor=loss_backdoor, feature=loss_feature).dict(),
+                'train_acc': train_acc,
+                'val_acc': val_acc,
+            })
+
+            # 记录日志
+            line = f"[Epoch {epoch}/{epochs}] loss(orig)={loss_original:.4f}, loss(backdoor)={loss_backdoor:.4f}, loss(feature)={loss_feature:.4f}, acc(train)={train_acc:.3f}, acc(val)={val_acc:.3f}"
+            _training_logs.setdefault(task_id, []).append(line)
+
+            # 参数上传到区块链（模拟）
+            tx = await blockchain_service.record_parameter_transfer(ParameterRecord(
+                record_id=f"param_{uuid.uuid4().hex[:16]}",
+                task_id=task_id,
+                round_number=epoch,
+                participant_id=params.get('model_id', 'client_1'),
+                participant_role=ParticipantRole.CLIENT,
+                parameter_hash=hashlib.sha256(line.encode('utf-8')).hexdigest(),
+                parameter_size=len(line.encode('utf-8')),
+                timestamp=datetime.utcnow()
+            ))
+            _training_logs[task_id].append(f"[Blockchain] 参数已记录: tx={tx.tx_hash}")
+
+        progress['status'] = 'completed'
+        _training_logs[task_id].append("[Done] 训练完成")
+    except Exception as e:
+        logger.exception("训练模拟失败")
+        prog = _training_store.get(task_id)
+        if prog:
+            prog['status'] = 'failed'
+        _training_logs.setdefault(task_id, []).append(f"[Error] {str(e)}")
+
+
+@router.post("/federated/train/start", response_model=TrainStartResponse)
+async def start_federated_training(
+    request: TrainStartRequest,
+    background_tasks: BackgroundTasks,
+    blockchain_service: BlockchainService = Depends(get_blockchain_service)
+):
+    """启动联邦训练（后端以模拟/真实方式进行训练，这里实现模拟并写链）。"""
+    try:
+        task_id = request.task_id or f"task_{uuid.uuid4().hex[:8]}"
+        # 初始化进度
+        _training_store[task_id] = {
+            'task_id': task_id,
+            'status': 'running',
+            'current_epoch': 0,
+            'total_epochs': request.epochs,
+            'percent': 0.0,
+            'loss': LossBreakdown().dict(),
+            'train_acc': 0.0,
+            'val_acc': 0.0,
+        }
+        _training_logs[task_id] = [f"[Start] 任务 {task_id} 启动, 模型={request.model_architecture}, 权重类型={request.weight_type}"]
+
+        # 训练任务注册到区块链
+        await blockchain_service.register_training_task(TrainingTask(
+            task_id=task_id,
+            model_id=request.model_id,
+            owner_id="owner_local",
+            participants=[request.model_id],
+            watermark_config={"weight_type": request.weight_type, "loss_weights": request.loss_weights},
+            created_at=datetime.utcnow()
+        ))
+
+        # 后台启动模拟训练
+        background_tasks.add_task(_simulate_training, task_id, request.dict(), blockchain_service)
+
+        return TrainStartResponse(success=True, task_id=task_id, message="训练已启动")
+    except Exception as e:
+        logger.error(f"启动联邦训练失败: {e}")
+        raise HTTPException(status_code=500, detail=f"启动联邦训练失败: {str(e)}")
+
+
+@router.get("/federated/train/{task_id}/progress", response_model=TrainProgress)
+async def get_federated_progress(task_id: str):
+    prog = _training_store.get(task_id)
+    if not prog:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    logs = _training_logs.get(task_id, [])
+    # 返回最新若干条日志，避免内容过多
+    tail_logs = logs[-20:]
+    return TrainProgress(
+        task_id=task_id,
+        status=prog.get('status', 'running'),
+        current_epoch=prog.get('current_epoch', 0),
+        total_epochs=prog.get('total_epochs', 0),
+        percent=prog.get('percent', 0.0),
+        loss=LossBreakdown(**prog.get('loss', {})),
+        train_acc=prog.get('train_acc', 0.0),
+        val_acc=prog.get('val_acc', 0.0),
+        logs=tail_logs
+    )
 
 
 @router.post("/watermark/create", response_model=WatermarkResponse)

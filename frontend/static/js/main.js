@@ -92,47 +92,114 @@ function bindEventListeners() {
     }
 }
 
-// 联邦训练表单提交处理
+// 联邦训练表单提交处理（启动训练并轮询进度）
+let federatedProgressTimer = null;
 async function handleFederatedTrain(e) {
     e.preventDefault();
     const modelId = document.getElementById('fed-model-id').value;
     const architecture = document.getElementById('fed-architecture').value;
-    const participants = document.getElementById('fed-participants').value.split(',').map(p => p.trim()).filter(p => p);
-    const numBits = parseInt(document.getElementById('fed-watermark-bits').value);
-    const lossAlpha = parseFloat(document.getElementById('fed-loss-alpha').value);
+    const weightType = document.getElementById('fed-model-config').value; // gamma | kernel
+    const backdoorAlphaInput = document.getElementById('fed-backdoor-loss-alpha');
+    const featureAlphaInput = document.getElementById('fed-feature-loss-alpha');
+    const backdoorLossAlpha = backdoorAlphaInput ? parseFloat(backdoorAlphaInput.value) : 0.2;
+    const featureLossAlpha = featureAlphaInput ? parseFloat(featureAlphaInput.value) : 0.2;
 
-    if (!modelId || !architecture || participants.length === 0) {
-        showToast('请填写所有必填字段', 'warning');
+    if (!modelId || !architecture || !weightType) {
+        showToast('请填写模型ID、模型架构与权重类型', 'warning');
         return;
     }
 
+    // 组装训练参数（后端使用默认的CIFAR-10模型初始参数）
     const trainData = {
+        task_id: `task_${Date.now()}`,
         model_id: modelId,
         model_architecture: architecture,
-        participants: participants,
-        watermark_config: {
-            num_bits: numBits,
-            loss_alpha: lossAlpha
-        }
+        init_params: { preset: architecture === 'resnet' ? 'resnet18_cifar10' : 'alexnet_cifar10' },
+        weight_type: weightType, // gamma|kernel
+        loss_weights: { backdoor: backdoorLossAlpha, feature: featureLossAlpha },
+        watermark_ref: { source: 'server' }, // 后端从已创建的水印中读取
+        epochs: 10
     };
+
     try {
         showLoading(true);
-        const result = await fedIPRAPI.registerTrainingTask(trainData);
-        showToast('联邦训练任务已发起！交易哈希: ' + (result.transaction_hash || '').substr(0, 16) + '...', 'success');
-        document.getElementById('federated-train-form').reset();
-        await loadFederatedTasks();
+        const result = await fedIPRAPI.startFederatedTraining(trainData);
+        const taskId = result.task_id || trainData.task_id;
+        showToast('训练已启动，任务ID: ' + taskId, 'success');
+
+        // 展示进度面板
+        document.getElementById('federated-progress-empty')?.classList.add('d-none');
+        const panel = document.getElementById('federated-progress-panel');
+        if (panel) panel.style.display = 'block';
+        document.getElementById('current-train-task-id').textContent = taskId;
+        clearTrainLogs();
+
+        // 开始轮询进度
+        if (federatedProgressTimer) clearInterval(federatedProgressTimer);
+        federatedProgressTimer = setInterval(async () => {
+            try {
+                const progress = await fedIPRAPI.getFederatedProgress(taskId);
+                renderFederatedProgress(progress);
+                if (progress && (progress.status === 'completed' || progress.status === 'failed')) {
+                    clearInterval(federatedProgressTimer);
+                    federatedProgressTimer = null;
+                }
+            } catch (err) {
+                console.warn('获取训练进度失败:', err);
+            }
+        }, 1500);
     } catch (error) {
-        showToast('发起联邦训练失败: ' + APIErrorHandler.handle(error), 'error');
+        showToast('启动训练失败: ' + APIErrorHandler.handle(error), 'error');
     } finally {
         showLoading(false);
+    }
+}
+
+function clearTrainLogs() {
+    const logs = document.getElementById('train-logs');
+    if (logs) logs.textContent = '';
+}
+
+function appendTrainLog(line) {
+    const logs = document.getElementById('train-logs');
+    if (!logs) return;
+    logs.textContent += (line + '\n');
+    logs.scrollTop = logs.scrollHeight;
+}
+
+function renderFederatedProgress(progress) {
+    if (!progress) return;
+    const { current_epoch, total_epochs, percent, loss } = progress;
+    const epochEl = document.getElementById('current-epoch');
+    const totalEl = document.getElementById('total-epochs');
+    const percentEl = document.getElementById('train-progress-percent');
+    const barEl = document.getElementById('train-progress-bar');
+    const lossOriginal = document.getElementById('loss-original');
+    const lossBackdoor = document.getElementById('loss-backdoor');
+    const lossFeature = document.getElementById('loss-feature');
+    const trainAcc = document.getElementById('train-acc');
+    const valAcc = document.getElementById('val-acc');
+
+    if (epochEl && typeof current_epoch !== 'undefined') epochEl.textContent = current_epoch;
+    if (totalEl && typeof total_epochs !== 'undefined') totalEl.textContent = total_epochs;
+    if (percentEl && typeof percent !== 'undefined') percentEl.textContent = `${Math.round(percent)}%`;
+    if (barEl && typeof percent !== 'undefined') barEl.style.width = `${percent}%`;
+    if (lossOriginal && loss && typeof loss.original !== 'undefined') lossOriginal.textContent = loss.original.toFixed(4);
+    if (lossBackdoor && loss && typeof loss.backdoor !== 'undefined') lossBackdoor.textContent = loss.backdoor.toFixed(4);
+    if (lossFeature && loss && typeof loss.feature !== 'undefined') lossFeature.textContent = loss.feature.toFixed(4);
+    if (trainAcc && typeof progress.train_acc !== 'undefined') trainAcc.textContent = `${(progress.train_acc*100).toFixed(2)}%`;
+    if (valAcc && typeof progress.val_acc !== 'undefined') valAcc.textContent = `${(progress.val_acc*100).toFixed(2)}%`;
+
+    if (progress.logs && Array.isArray(progress.logs)) {
+        progress.logs.forEach(l => appendTrainLog(l));
     }
 }
 
 // 加载联邦训练任务列表
 async function loadFederatedTasks() {
     try {
-        // 假设后端API复用区块链任务列表接口
-        const result = await fedIPRAPI.getBlockchainStats();
+        // 从联邦训练API获取任务列表
+        const result = await fedIPRAPI.getFederatedTasks();
         const tasks = result.tasks || [];
         renderFederatedTaskList(tasks);
     } catch (error) {
@@ -241,9 +308,6 @@ async function checkSystemStatus() {
         document.getElementById('verification-count').textContent = stats.verification_count || 0;
         
         updateChart(stats);
-        
-        // 加载区块链状态
-        await loadBlockchainStatus();
         
     } catch (error) {
         console.error('Status check failed:', error);
@@ -1015,439 +1079,6 @@ function loadSavedSettings() {
         }
     }
 }
-
-// ================================ 区块链相关功能 ================================
-
-// 全局区块链变量
-let blockchainTransactions = [];
-
-// 在bindEventListeners函数中添加区块链表单事件监听
-function bindBlockchainEventListeners() {
-    // 使用安全的事件绑定方式
-    const taskForm = document.getElementById('task-registration-form');
-    if (taskForm) {
-        taskForm.addEventListener('submit', handleTaskRegistration);
-    }
-    
-    const parameterForm = document.getElementById('parameter-record-form');
-    if (parameterForm) {
-        parameterForm.addEventListener('submit', handleParameterRecord);
-    }
-    
-    const evidenceForm = document.getElementById('evidence-query-form');
-    if (evidenceForm) {
-        evidenceForm.addEventListener('submit', handleEvidenceQuery);
-    }
-    
-    const transactionForm = document.getElementById('transaction-query-form');
-    if (transactionForm) {
-        transactionForm.addEventListener('submit', handleTransactionQuery);
-    }
-}
-
-// 处理训练任务注册
-async function handleTaskRegistration(e) {
-    e.preventDefault();
-    
-    const taskId = document.getElementById('task-id').value;
-    const modelId = document.getElementById('model-id').value;
-    const ownerId = document.getElementById('owner-id').value;
-    const participantsText = document.getElementById('participants').value;
-    
-    if (!taskId || !modelId || !ownerId) {
-        showToast('请填写所有必填字段', 'warning');
-        return;
-    }
-    
-    const participants = participantsText.split(',').map(p => p.trim()).filter(p => p);
-    
-    const requestData = {
-        task_id: taskId,
-        model_id: modelId,
-        owner_id: ownerId,
-        participants: participants,
-        watermark_config: {
-            num_bits: 20,
-            weight_type: "gamma",
-            loss_type: "sign",
-            loss_alpha: 0.2
-        }
-    };
-    
-    try {
-        showLoading(true);
-        const result = await fedIPRAPI.registerTrainingTask(requestData);
-        
-        showToast('训练任务注册成功！交易哈希: ' + result.transaction_hash.substr(0, 16) + '...', 'success');
-        document.getElementById('task-registration-form').reset();
-        
-        // 刷新区块链状态
-        await loadBlockchainStatus();
-        await loadBlockchainHistory();
-        
-    } catch (error) {
-        showToast('注册训练任务失败: ' + APIErrorHandler.handle(error), 'error');
-    } finally {
-        showLoading(false);
-    }
-}
-
-// 处理参数传输记录
-async function handleParameterRecord(e) {
-    e.preventDefault();
-    
-    const taskId = document.getElementById('param-task-id').value;
-    const roundNumber = parseInt(document.getElementById('round-number').value);
-    const participantId = document.getElementById('participant-id').value;
-    const participantRole = document.getElementById('participant-role').value;
-    const parameterHash = document.getElementById('parameter-hash').value;
-    const parameterSize = parseInt(document.getElementById('parameter-size').value);
-    
-    if (!taskId || !participantId || !parameterHash) {
-        showToast('请填写所有必填字段', 'warning');
-        return;
-    }
-    
-    const requestData = {
-        task_id: taskId,
-        round_number: roundNumber,
-        participant_id: participantId,
-        participant_role: participantRole,
-        parameter_hash: parameterHash,
-        parameter_size: parameterSize
-    };
-    
-    try {
-        showLoading(true);
-        const result = await fedIPRAPI.recordParameterTransfer(requestData);
-        
-        showToast('参数传输记录成功！交易哈希: ' + result.transaction_hash.substr(0, 16) + '...', 'success');
-        document.getElementById('parameter-record-form').reset();
-        
-        // 刷新区块链状态
-        await loadBlockchainStatus();
-        await loadBlockchainHistory();
-        
-    } catch (error) {
-        showToast('记录参数传输失败: ' + APIErrorHandler.handle(error), 'error');
-    } finally {
-        showLoading(false);
-    }
-}
-
-// 处理区块链证据查询
-async function handleEvidenceQuery(e) {
-    e.preventDefault();
-    
-    const taskId = document.getElementById('evidence-task-id').value;
-    
-    if (!taskId) {
-        showToast('请输入任务ID', 'warning');
-        return;
-    }
-    
-    try {
-        showLoading(true);
-        const result = await fedIPRAPI.getTaskEvidence(taskId);
-        
-        displayEvidenceResults(result);
-        showToast('证据查询完成', 'success');
-        
-    } catch (error) {
-        showToast('查询证据失败: ' + APIErrorHandler.handle(error), 'error');
-    } finally {
-        showLoading(false);
-    }
-}
-
-// 处理交易状态查询
-async function handleTransactionQuery(e) {
-    e.preventDefault();
-    
-    const txHash = document.getElementById('transaction-hash').value;
-    
-    if (!txHash) {
-        showToast('请输入交易哈希', 'warning');
-        return;
-    }
-    
-    try {
-        showLoading(true);
-        const result = await fedIPRAPI.getTransactionStatus(txHash);
-        
-        displayTransactionResults(result);
-        showToast('交易状态查询完成', 'success');
-        
-    } catch (error) {
-        showToast('查询交易状态失败: ' + APIErrorHandler.handle(error), 'error');
-    } finally {
-        showLoading(false);
-    }
-}
-
-// 显示证据查询结果
-function displayEvidenceResults(result) {
-    const container = document.getElementById('evidence-results');
-    
-    if (result.evidence_count === 0) {
-        container.innerHTML = `
-            <div class="alert alert-info">
-                <i class="fas fa-info-circle"></i> 未找到相关证据记录
-            </div>
-        `;
-        return;
-    }
-    
-    const evidenceHtml = result.evidence.map(evidence => `
-        <div class="card mb-2">
-            <div class="card-body py-2">
-                <div class="row">
-                    <div class="col-md-3">
-                        <strong>${evidence.type}</strong>
-                    </div>
-                    <div class="col-md-4">
-                        <small class="text-muted">交易: ${evidence.transaction_hash.substr(0, 16)}...</small>
-                    </div>
-                    <div class="col-md-3">
-                        <small class="text-muted">${new Date(evidence.timestamp).toLocaleString('zh-CN')}</small>
-                    </div>
-                    <div class="col-md-2">
-                        <span class="badge bg-${evidence.verified ? 'success' : 'warning'}">
-                            ${evidence.verified ? '已验证' : '待验证'}
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    `).join('');
-    
-    container.innerHTML = `
-        <div class="alert alert-success">
-            <i class="fas fa-check-circle"></i> 找到 ${result.evidence_count} 条证据记录
-        </div>
-        ${evidenceHtml}
-    `;
-}
-
-// 显示交易状态查询结果
-function displayTransactionResults(result) {
-    const container = document.getElementById('transaction-results');
-    
-    const statusBadge = result.confirmed ? 
-        '<span class="badge bg-success">已确认</span>' : 
-        '<span class="badge bg-warning">待确认</span>';
-    
-    container.innerHTML = `
-        <div class="card">
-            <div class="card-body">
-                <h6>交易状态</h6>
-                <div class="row">
-                    <div class="col-md-6">
-                        <p><strong>哈希:</strong> ${result.transaction_hash}</p>
-                        <p><strong>状态:</strong> ${statusBadge}</p>
-                    </div>
-                    <div class="col-md-6">
-                        <p><strong>查询时间:</strong> ${new Date(result.timestamp).toLocaleString('zh-CN')}</p>
-                        <p><strong>确认状态:</strong> ${result.confirmed ? '是' : '否'}</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-// 加载区块链状态
-async function loadBlockchainStatus() {
-    try {
-        const stats = await fedIPRAPI.getBlockchainStats();
-        
-        // 更新状态指示器
-        const networkStatus = stats.blockchain_stats.enabled ? 'bg-success' : 'bg-danger';
-        const networkText = stats.blockchain_stats.enabled ? '已连接' : '未连接';
-        
-        document.getElementById('blockchain-status').className = `badge ${networkStatus}`;
-        document.getElementById('blockchain-status').textContent = networkText;
-        
-        document.getElementById('blockchain-network-status').className = `badge ${networkStatus}`;
-        document.getElementById('blockchain-network-status').textContent = networkText;
-        
-        // 更新详细信息
-        if (stats.blockchain_stats.enabled) {
-            document.getElementById('contract-address').textContent = 
-                stats.blockchain_stats.contract_address || '开发模式';
-            document.getElementById('total-transactions').textContent = 
-                stats.blockchain_stats.total_transactions || 0;
-            document.getElementById('confirmed-transactions').textContent = 
-                stats.blockchain_stats.confirmed_transactions || 0;
-            document.getElementById('pending-transactions').textContent = 
-                stats.blockchain_stats.pending_transactions || 0;
-            document.getElementById('blockchain-transactions').textContent = 
-                stats.blockchain_stats.total_transactions || 0;
-        }
-        
-    } catch (error) {
-        console.error('Failed to load blockchain status:', error);
-        document.getElementById('blockchain-status').className = 'badge bg-danger';
-        document.getElementById('blockchain-status').textContent = '连接失败';
-    }
-}
-
-// 加载区块链交易历史
-async function loadBlockchainHistory() {
-    const tbody = document.getElementById('blockchain-history-body');
-    
-    try {
-        // 这里应该调用获取区块链交易历史的API
-        // 由于目前没有专门的API，我们使用模拟数据
-        
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="6" class="text-center text-muted">
-                    <i class="fas fa-database"></i>
-                    <p class="mb-0 mt-2">暂无区块链交易记录</p>
-                    <small>请先注册训练任务或记录参数传输</small>
-                </td>
-            </tr>
-        `;
-        
-    } catch (error) {
-        console.error('Failed to load blockchain history:', error);
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="6" class="text-center text-danger">
-                    <i class="fas fa-exclamation-circle"></i>
-                    <p class="mb-0 mt-2">加载失败</p>
-                </td>
-            </tr>
-        `;
-    }
-}
-
-// 查看交易详情
-function viewTransactionDetail(txHash) {
-    handleTransactionQuery({ preventDefault: () => {} });
-    document.getElementById('transaction-hash').value = txHash;
-}
-
-// 生成随机哈希（用于演示）
-function generateRandomHash() {
-    return '0x' + Array.from({length: 64}, () => Math.floor(Math.random() * 16).toString(16)).join('');
-}
-
-// 生成随机任务ID（用于演示）
-function generateRandomTaskId() {
-    return 'task_' + Array.from({length: 8}, () => Math.floor(Math.random() * 16).toString(16)).join('');
-}
-
-// 更新loadSectionData函数以包含区块链部分
-async function loadSectionData(sectionName) {
-    switch (sectionName) {
-        case 'watermark':
-            await loadWatermarks();
-            break;
-        case 'verify':
-            await loadWatermarkOptions();
-            break;
-        case 'history':
-            await loadVerificationHistory();
-            break;
-        case 'dashboard':
-            await loadDashboardData();
-            break;
-        case 'blockchain':
-            await loadBlockchainData();
-            break;
-    }
-}
-
-// 加载区块链页面数据
-async function loadBlockchainData() {
-    await loadBlockchainStatus();
-    await loadBlockchainHistory();
-}
-
-// 执行增强验证（结合区块链证据）
-async function performEnhancedVerification() {
-    const watermarkId = document.getElementById('verify-watermark-id').value;
-    const modelFile = document.getElementById('model-file').files[0];
-    
-    if (!watermarkId || !modelFile) {
-        showToast('请选择水印和模型文件', 'warning');
-        return;
-    }
-    
-    try {
-        showLoading(true);
-        const result = await fedIPRAPI.performEnhancedVerification(watermarkId, modelFile);
-        
-        showEnhancedVerificationResult(result);
-        showToast('增强验证完成！', 'success');
-        
-    } catch (error) {
-        showToast('增强验证失败: ' + APIErrorHandler.handle(error), 'error');
-    } finally {
-        showLoading(false);
-    }
-}
-
-// 显示增强验证结果
-function showEnhancedVerificationResult(result) {
-    const container = document.getElementById('verification-results');
-    const content = document.getElementById('verification-results-content');
-    
-    const basicResult = result.basic_verification;
-    const enhancedResult = result.enhanced_verification;
-    
-    const statusClass = basicResult.status === 'valid' ? 'success' : 'failure';
-    const statusIcon = basicResult.status === 'valid' ? 'check-circle' : 'times-circle';
-    const statusText = basicResult.status === 'valid' ? '验证通过' : '验证失败';
-    
-    content.innerHTML = `
-        <div class="verification-result ${statusClass}">
-            <div class="row">
-                <div class="col-md-6">
-                    <h5><i class="fas fa-${statusIcon}"></i> ${statusText}</h5>
-                    <p><strong>基础置信度:</strong> ${(basicResult.confidence * 100).toFixed(2)}%</p>
-                    <p><strong>增强置信度:</strong> ${(enhancedResult.confidence * 100).toFixed(2)}%</p>
-                    <p><strong>置信度提升:</strong> +${(enhancedResult.confidence_boost * 100).toFixed(2)}%</p>
-                </div>
-                <div class="col-md-6">
-                    <h6>区块链证据:</h6>
-                    <p><strong>证据数量:</strong> ${enhancedResult.blockchain_evidence_count}</p>
-                    <p><strong>验证模式:</strong> 区块链增强</p>
-                    <p><strong>处理时间:</strong> ${result.timestamp}</p>
-                </div>
-            </div>
-            
-            ${result.blockchain_evidence && result.blockchain_evidence.length > 0 ? `
-                <div class="mt-3">
-                    <h6>区块链证据详情:</h6>
-                    <div class="row">
-                        ${result.blockchain_evidence.map(evidence => `
-                            <div class="col-md-6 mb-2">
-                                <div class="card">
-                                    <div class="card-body py-2">
-                                        <small>
-                                            <strong>${evidence.type}</strong><br>
-                                            交易: ${evidence.transaction_hash.substr(0, 16)}...<br>
-                                            时间: ${new Date(evidence.timestamp).toLocaleString('zh-CN')}
-                                        </small>
-                                    </div>
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            ` : ''}
-        </div>
-    `;
-    
-    container.style.display = 'block';
-    container.scrollIntoView({ behavior: 'smooth' });
-}
-
-// 页面加载时恢复设置
-window.addEventListener('load', loadSavedSettings);
 
 // ================================ 用户认证相关功能 ================================
 

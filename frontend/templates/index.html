@@ -38,11 +38,6 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="#blockchain" data-section="blockchain">
-                            <i class="fas fa-link"></i> 区块链
-                        </a>
-                    </li>
-                    <li class="nav-item">
                         <a class="nav-link" href="#history" data-section="history">
                             <i class="fas fa-history"></i> 验证历史
                         </a>
@@ -89,20 +84,12 @@
                             <span id="db-status" class="badge bg-secondary">检查中...</span>
                         </div>
                         <div class="status-item">
-                            <span class="status-label">区块链:</span>
-                            <span id="blockchain-status" class="badge bg-secondary">检查中...</span>
-                        </div>
-                        <div class="status-item">
                             <span class="status-label">水印数量:</span>
                             <span id="watermark-count" class="badge bg-info">0</span>
                         </div>
                         <div class="status-item">
                             <span class="status-label">验证次数:</span>
                             <span id="verification-count" class="badge bg-success">0</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="status-label">区块链交易:</span>
-                            <span id="blockchain-transactions" class="badge bg-warning">0</span>
                         </div>
                     </div>
                 </div>
@@ -460,8 +447,92 @@
                                     <i class="fas fa-chart-bar"></i> 训练进度与结果
                                 </div>
                                 <div class="card-body" id="federated-progress">
-                                    <div class="alert alert-info">
+                                    <div id="federated-progress-empty" class="alert alert-info">
                                         <i class="fas fa-info-circle"></i> 请选择或发起训练任务以查看进度和结果。
+                                    </div>
+
+                                    <div id="federated-progress-panel" style="display:none;">
+                                        <div class="mb-3">
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <small class="text-muted">总体进度</small>
+                                                <small id="train-progress-percent">0%</small>
+                                            </div>
+                                            <div class="progress">
+                                                <div id="train-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%;"></div>
+                                            </div>
+                                        </div>
+
+                                        <div class="row g-3">
+                                            <div class="col-md-3">
+                                                <div class="card border-0 shadow-sm">
+                                                    <div class="card-body py-2">
+                                                        <div class="small text-muted">Epoch</div>
+                                                        <div><span id="current-epoch">0</span>/<span id="total-epochs">0</span></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <div class="card border-0 shadow-sm">
+                                                    <div class="card-body py-2">
+                                                        <div class="small text-muted">原始任务损失</div>
+                                                        <div id="loss-original">-</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <div class="card border-0 shadow-sm">
+                                                    <div class="card-body py-2">
+                                                        <div class="small text-muted">后门水印损失</div>
+                                                        <div id="loss-backdoor">-</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <div class="card border-0 shadow-sm">
+                                                    <div class="card-body py-2">
+                                                        <div class="small text-muted">特征水印损失</div>
+                                                        <div id="loss-feature">-</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="row g-3 mt-2">
+                                            <div class="col-md-3">
+                                                <div class="card border-0 shadow-sm">
+                                                    <div class="card-body py-2">
+                                                        <div class="small text-muted">训练准确率</div>
+                                                        <div id="train-acc">-</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <div class="card border-0 shadow-sm">
+                                                    <div class="card-body py-2">
+                                                        <div class="small text-muted">验证准确率</div>
+                                                        <div id="val-acc">-</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="card border-0 shadow-sm">
+                                                    <div class="card-body py-2">
+                                                        <div class="d-flex justify-content-between align-items-center">
+                                                            <div class="small text-muted">任务ID</div>
+                                                            <code id="current-train-task-id" class="small">-</code>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-3">
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <small class="text-muted"><i class="fas fa-terminal"></i> 训练日志</small>
+                                                <button class="btn btn-sm btn-outline-secondary" onclick="clearTrainLogs()"><i class="fas fa-broom"></i> 清空</button>
+                                            </div>
+                                            <pre id="train-logs" class="bg-dark text-light p-2 rounded" style="height:200px; overflow:auto; font-size: 12px; margin:0;">等待训练开始...</pre>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -547,208 +618,6 @@
                                 </div>
                                 <div class="card-body" id="verification-results-content">
                                     <!-- 验证结果将在这里显示 -->
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 区块链管理部分 -->
-                <div id="blockchain-section" class="content-section">
-                    <div class="row">
-                        <div class="col-12">
-                            <h2><i class="fas fa-link"></i> 区块链管理</h2>
-                            <p class="text-muted">管理训练任务、参数记录和验证证明的区块链存储</p>
-                        </div>
-                    </div>
-
-                    <div class="row mb-4">
-                        <!-- 区块链状态卡片 -->
-                        <div class="col-md-4">
-                            <div class="card">
-                                <div class="card-header">
-                                    <i class="fas fa-info-circle"></i> 区块链状态
-                                </div>
-                                <div class="card-body">
-                                    <div class="mb-2">
-                                        <small class="text-muted">网络状态:</small>
-                                        <span id="blockchain-network-status" class="badge bg-secondary">检查中...</span>
-                                    </div>
-                                    <div class="mb-2">
-                                        <small class="text-muted">合约地址:</small>
-                                        <code id="contract-address" class="small">加载中...</code>
-                                    </div>
-                                    <div class="mb-2">
-                                        <small class="text-muted">总交易数:</small>
-                                        <span id="total-transactions" class="badge bg-info">0</span>
-                                    </div>
-                                    <div class="mb-2">
-                                        <small class="text-muted">已确认交易:</small>
-                                        <span id="confirmed-transactions" class="badge bg-success">0</span>
-                                    </div>
-                                    <div class="mb-2">
-                                        <small class="text-muted">待处理交易:</small>
-                                        <span id="pending-transactions" class="badge bg-warning">0</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 训练任务注册 -->
-                        <div class="col-md-4">
-                            <div class="card">
-                                <div class="card-header">
-                                    <i class="fas fa-plus-circle"></i> 训练任务注册
-                                </div>
-                                <div class="card-body">
-                                    <form id="task-registration-form">
-                                        <div class="mb-3">
-                                            <label class="form-label">任务ID</label>
-                                            <input type="text" class="form-control" id="task-id" placeholder="输入任务ID">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">模型ID</label>
-                                            <input type="text" class="form-control" id="model-id" placeholder="输入模型ID">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">所有者ID</label>
-                                            <input type="text" class="form-control" id="owner-id" placeholder="输入所有者ID">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">参与者列表 (逗号分隔)</label>
-                                            <textarea class="form-control" id="participants" rows="2" placeholder="participant1,participant2,participant3"></textarea>
-                                        </div>
-                                        <button type="submit" class="btn btn-primary w-100">
-                                            <i class="fas fa-upload"></i> 注册到区块链
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 参数传输记录 -->
-                        <div class="col-md-4">
-                            <div class="card">
-                                <div class="card-header">
-                                    <i class="fas fa-exchange-alt"></i> 参数传输记录
-                                </div>
-                                <div class="card-body">
-                                    <form id="parameter-record-form">
-                                        <div class="mb-3">
-                                            <label class="form-label">任务ID</label>
-                                            <input type="text" class="form-control" id="param-task-id" placeholder="输入任务ID">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">轮次号</label>
-                                            <input type="number" class="form-control" id="round-number" placeholder="输入轮次号">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">参与者ID</label>
-                                            <input type="text" class="form-control" id="participant-id" placeholder="输入参与者ID">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">参与者角色</label>
-                                            <select class="form-select" id="participant-role">
-                                                <option value="client">客户端</option>
-                                                <option value="server">服务端</option>
-                                                <option value="aggregator">聚合器</option>
-                                            </select>
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">参数哈希</label>
-                                            <input type="text" class="form-control" id="parameter-hash" placeholder="输入参数哈希">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">参数大小 (字节)</label>
-                                            <input type="number" class="form-control" id="parameter-size" placeholder="输入参数大小">
-                                        </div>
-                                        <button type="submit" class="btn btn-success w-100">
-                                            <i class="fas fa-save"></i> 记录传输
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <!-- 区块链证据查询 -->
-                        <div class="col-md-6">
-                            <div class="card">
-                                <div class="card-header">
-                                    <i class="fas fa-search"></i> 区块链证据查询
-                                </div>
-                                <div class="card-body">
-                                    <form id="evidence-query-form">
-                                        <div class="input-group mb-3">
-                                            <input type="text" class="form-control" id="evidence-task-id" placeholder="输入任务ID">
-                                            <button class="btn btn-outline-primary" type="submit">
-                                                <i class="fas fa-search"></i> 查询证据
-                                            </button>
-                                        </div>
-                                    </form>
-                                    
-                                    <div id="evidence-results" class="mt-3">
-                                        <!-- 证据结果将在这里显示 -->
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 交易状态查询 -->
-                        <div class="col-md-6">
-                            <div class="card">
-                                <div class="card-header">
-                                    <i class="fas fa-receipt"></i> 交易状态查询
-                                </div>
-                                <div class="card-body">
-                                    <form id="transaction-query-form">
-                                        <div class="input-group mb-3">
-                                            <input type="text" class="form-control" id="transaction-hash" placeholder="输入交易哈希">
-                                            <button class="btn btn-outline-success" type="submit">
-                                                <i class="fas fa-check"></i> 查询状态
-                                            </button>
-                                        </div>
-                                    </form>
-                                    
-                                    <div id="transaction-results" class="mt-3">
-                                        <!-- 交易状态结果将在这里显示 -->
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 区块链交易历史 -->
-                    <div class="row mt-4">
-                        <div class="col-12">
-                            <div class="card">
-                                <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="fas fa-list"></i> 区块链交易历史</span>
-                                    <button class="btn btn-sm btn-outline-primary" onclick="loadBlockchainHistory()">
-                                        <i class="fas fa-sync-alt"></i> 刷新
-                                    </button>
-                                </div>
-                                <div class="card-body">
-                                    <div class="table-responsive">
-                                        <table class="table table-hover" id="blockchain-history-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>交易哈希</th>
-                                                    <th>类型</th>
-                                                    <th>任务ID</th>
-                                                    <th>时间戳</th>
-                                                    <th>状态</th>
-                                                    <th>操作</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody id="blockchain-history-body">
-                                                <tr>
-                                                    <td colspan="6" class="text-center text-muted">暂无区块链交易记录</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
                                 </div>
                             </div>
                         </div>

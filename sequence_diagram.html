@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FedIPR 系统API调用序列图</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.6.1/dist/mermaid.min.js"></script>
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            margin: 20px;
+            background: #f8f9fa;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .diagram-container {
+            text-align: center;
+            margin: 20px 0;
+        }
+        .export-buttons {
+            text-align: center;
+            margin: 20px 0;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .info {
+            background: #e7f3ff;
+            padding: 15px;
+            border-left: 4px solid #007bff;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        #diagram {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            background: white;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>FedIPR 系统API调用序列图</h1>
+        
+        <div class="info">
+            <strong>说明：</strong>此序列图展示了FedIPR系统的完整工作流程，包括水印生成、联邦训练与水印嵌入、分级模型验证和区块链证据查询四个主要阶段。系统支持客户端初级验证和区块链高级佐证的分级验证机制。
+        </div>
+
+        <div class="export-buttons">
+            <button onclick="exportAsPNG()">导出为PNG</button>
+            <button onclick="exportAsSVG()">导出为SVG</button>
+            <button onclick="copyToClipboard()">复制图片</button>
+        </div>
+
+        <div class="diagram-container">
+            <div id="diagram">
+                <div class="mermaid">
+sequenceDiagram
+    participant FE as 前端界面
+    participant API as API网关
+    participant WS as 水印服务
+    participant TS as 联邦训练服务
+    participant VE as 验证引擎
+    participant BS as 区块链服务
+    participant DB as 数据库
+    participant BC as 区块链网络
+
+    Note over FE,BC: 1. 水印生成阶段
+    FE->>API: POST /api/v1/watermark/create
+    Note right of FE: 水印管理模块
+    API->>WS: create_watermark()
+    WS->>WS: generate_passport()
+    WS->>WS: generate_backdoor_trigger()
+    WS->>WS: generate_feature_embedding()
+    WS->>WS: sign_watermark()
+    WS->>DB: 保存水印元数据
+    WS-->>API: WatermarkResponse
+    API-->>FE: 水印生成成功
+
+    Note over FE,BC: 2. 联邦训练与水印嵌入阶段
+    FE->>API: POST /api/v1/federated/train/start
+    Note right of FE: 联邦训练模块
+    API->>TS: start_federated_training()
+    API->>BS: register_training_task()
+    BS->>BC: 注册训练任务
+    BC-->>BS: 任务注册哈希
+    
+    loop 训练轮次 (每个Epoch)
+        TS->>TS: 本地模型训练
+        TS->>WS: embed_watermark()
+        WS->>TS: 返回带水印模型
+        TS->>TS: 计算参数更新
+        TS->>BS: record_parameter_transfer()
+        BS->>BC: 记录参数到链上
+        BC-->>BS: 参数记录哈希
+        TS-->>API: 训练进度更新
+        API-->>FE: 实时进度展示
+    end
+    
+    TS-->>API: 训练完成
+    API-->>FE: 联邦训练结束
+
+    Note over FE,BC: 3. 分级模型验证阶段
+    FE->>API: POST /api/v1/verification/verify
+    Note right of FE: 模型验证模块 - 初级验证
+    API->>VE: verify_ownership()
+    VE->>VE: extract_watermark_features()
+    VE->>VE: verify_digital_signature()
+    VE->>VE: calculate_similarity_score()
+    VE->>VE: make_basic_decision()
+    VE-->>API: 基础验证结果
+    API-->>FE: 初级验证完成
+
+    alt 需要高级验证
+        FE->>API: POST /api/v1/verification/enhanced
+        Note right of FE: 高级验证 - 区块链佐证
+        API->>BS: get_enhanced_confidence()
+        BS->>BC: 查询训练历史证据
+        BC-->>BS: 链上证据数据
+        BS->>BS: 计算置信度提升
+        BS-->>API: 增强置信度
+        API->>VE: 合并验证结果
+        VE-->>API: 最终验证结果
+        API->>BS: record_verification_proof()
+        BS->>BC: 记录验证证明
+        BC-->>BS: 验证记录哈希
+        API-->>FE: 高级验证完成
+    end
+
+    Note over FE,BC: 4. 区块链证据查询阶段
+    FE->>API: GET /api/v1/blockchain/task/{id}/evidence
+    Note right of FE: 区块链模块
+    API->>BS: get_task_evidence()
+    BS->>BC: 查询智能合约事件
+    BC-->>BS: 证据链数据
+    BS->>BS: 格式化证据
+    BS-->>API: 完整证据链
+    API-->>FE: 证据展示
+                </div>
+            </div>
+        </div>
+
+        <div class="info">
+            <strong>图例说明：</strong>
+            <ul>
+                <li><strong>实线箭头 (->>)</strong>: 同步调用</li>
+                <li><strong>虚线箭头 (-->>)</strong>: 异步响应</li>
+                <li><strong>Note</strong>: 流程阶段标识和前端模块标注</li>
+                <li><strong>Loop</strong>: 循环处理（联邦训练轮次）</li>
+                <li><strong>Alt</strong>: 条件分支（分级验证选择）</li>
+                <li><strong>参与者</strong>: FE(前端界面)、API(网关)、WS(水印服务)、TS(联邦训练服务)、VE(验证引擎)、BS(区块链服务)、DB(数据库)、BC(区块链网络)</li>
+            </ul>
+            <strong>主要流程：</strong>
+            <ol>
+                <li><strong>水印生成</strong>: 创建包含后门触发器和特征嵌入的数字水印</li>
+                <li><strong>联邦训练</strong>: 本地训练过程中实时嵌入水印，每轮参数更新记录到区块链</li>
+                <li><strong>分级验证</strong>: 初级客户端验证 + 可选的区块链高级佐证</li>
+                <li><strong>证据查询</strong>: 从区块链查询完整的训练和验证证据链</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        // 初始化Mermaid
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            sequence: {
+                diagramMarginX: 50,
+                diagramMarginY: 10,
+                actorMargin: 50,
+                width: 150,
+                height: 65,
+                boxMargin: 10,
+                boxTextMargin: 5,
+                noteMargin: 10,
+                messageMargin: 35,
+                mirrorActors: true,
+                bottomMarginAdj: 1,
+                useMaxWidth: true,
+                rightAngles: false,
+                showSequenceNumbers: false
+            },
+            securityLevel: 'loose'
+        });
+
+        // 等待图表渲染完成
+        setTimeout(() => {
+            const svg = document.querySelector('#diagram svg');
+            if (svg) {
+                svg.style.maxWidth = '100%';
+                svg.style.height = 'auto';
+            }
+        }, 1000);
+
+        // 导出为PNG
+        async function exportAsPNG() {
+            try {
+                const svg = document.querySelector('#diagram svg');
+                if (!svg) {
+                    alert('图表还未加载完成，请稍后再试');
+                    return;
+                }
+
+                // 创建canvas
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                // 获取SVG尺寸
+                const svgRect = svg.getBoundingClientRect();
+                canvas.width = svgRect.width * 2; // 提高分辨率
+                canvas.height = svgRect.height * 2;
+                ctx.scale(2, 2);
+
+                // 将SVG转换为图片
+                const svgData = new XMLSerializer().serializeToString(svg);
+                const svgBlob = new Blob([svgData], {type: 'image/svg+xml;charset=utf-8'});
+                const svgUrl = URL.createObjectURL(svgBlob);
+
+                const img = new Image();
+                img.onload = function() {
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(0, 0, canvas.width/2, canvas.height/2);
+                    ctx.drawImage(img, 0, 0);
+                    
+                    // 下载PNG
+                    canvas.toBlob(function(blob) {
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'fedIPR_api_sequence_diagram.png';
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                    }, 'image/png');
+                    
+                    URL.revokeObjectURL(svgUrl);
+                };
+                img.src = svgUrl;
+            } catch (error) {
+                console.error('导出PNG失败:', error);
+                alert('导出失败，请检查浏览器控制台');
+            }
+        }
+
+        // 导出为SVG
+        function exportAsSVG() {
+            try {
+                const svg = document.querySelector('#diagram svg');
+                if (!svg) {
+                    alert('图表还未加载完成，请稍后再试');
+                    return;
+                }
+
+                const svgData = new XMLSerializer().serializeToString(svg);
+                const svgBlob = new Blob([svgData], {type: 'image/svg+xml;charset=utf-8'});
+                const url = URL.createObjectURL(svgBlob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'fedIPR_api_sequence_diagram.svg';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            } catch (error) {
+                console.error('导出SVG失败:', error);
+                alert('导出失败，请检查浏览器控制台');
+            }
+        }
+
+        // 复制到剪贴板
+        async function copyToClipboard() {
+            try {
+                const svg = document.querySelector('#diagram svg');
+                if (!svg) {
+                    alert('图表还未加载完成，请稍后再试');
+                    return;
+                }
+
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                const svgRect = svg.getBoundingClientRect();
+                canvas.width = svgRect.width * 2;
+                canvas.height = svgRect.height * 2;
+                ctx.scale(2, 2);
+
+                const svgData = new XMLSerializer().serializeToString(svg);
+                const svgBlob = new Blob([svgData], {type: 'image/svg+xml;charset=utf-8'});
+                const svgUrl = URL.createObjectURL(svgBlob);
+
+                const img = new Image();
+                img.onload = async function() {
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(0, 0, canvas.width/2, canvas.height/2);
+                    ctx.drawImage(img, 0, 0);
+                    
+                    canvas.toBlob(async function(blob) {
+                        try {
+                            await navigator.clipboard.write([
+                                new ClipboardItem({
+                                    'image/png': blob
+                                })
+                            ]);
+                            alert('图片已复制到剪贴板！');
+                        } catch (err) {
+                            console.error('复制失败:', err);
+                            alert('复制失败，请使用下载功能');
+                        }
+                    }, 'image/png');
+                    
+                    URL.revokeObjectURL(svgUrl);
+                };
+                img.src = svgUrl;
+            } catch (error) {
+                console.error('复制失败:', error);
+                alert('复制失败，请检查浏览器权限');
+            }
+        }
+
+        // 添加键盘快捷键
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey || e.metaKey) {
+                switch(e.key) {
+                    case 's':
+                        e.preventDefault();
+                        exportAsPNG();
+                        break;
+                    case 'c':
+                        if (e.shiftKey) {
+                            e.preventDefault();
+                            copyToClipboard();
+                        }
+                        break;
+                }
+            }
+        });
+    </script>
+</body>
+</html>

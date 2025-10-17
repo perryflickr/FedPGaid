@@ -233,3 +233,40 @@ class WatermarkVisualizationResponse(BaseModel):
 	feature_visualization: Optional[FeatureVisualization] = None
 	success: bool = True
 
+
+# ===================== 联邦训练相关 =====================
+
+class LossBreakdown(BaseModel):
+	original: float = 0.0
+	backdoor: float = 0.0
+	feature: float = 0.0
+
+
+class TrainStartRequest(BaseModel):
+	task_id: str
+	model_id: str
+	model_architecture: str = Field(..., description="alexnet | resnet")
+	init_params: Optional[Dict[str, Any]] = Field(None, description="初始参数预设，例如 {preset: 'resnet18_cifar10'}")
+	weight_type: Optional[str] = Field('gamma', description="gamma | kernel")
+	loss_weights: Optional[Dict[str, float]] = Field(default_factory=lambda: {"backdoor": 0.2, "feature": 0.2})
+	watermark_ref: Optional[Dict[str, Any]] = Field(default_factory=dict, description="后端读取的水印引用信息")
+	epochs: int = 10
+
+
+class TrainStartResponse(BaseModel):
+	success: bool
+	task_id: str
+	message: str
+
+
+class TrainProgress(BaseModel):
+	task_id: str
+	status: str = Field('running', description="running | completed | failed")
+	current_epoch: int = 0
+	total_epochs: int = 0
+	percent: float = 0.0
+	loss: LossBreakdown = Field(default_factory=LossBreakdown)
+	train_acc: float = 0.0
+	val_acc: float = 0.0
+	logs: Optional[List[str]] = None
+

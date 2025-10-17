@@ -197,6 +197,11 @@ class FedIPRAPI {
         return this.get('/api/v1/admin/system-info');
     }
 
+    // 获取联邦训练任务列表
+    async getFederatedTasks() {
+        return this.get('/api/v1/federated/tasks');
+    }
+
     // ================================ 区块链相关API方法 ================================
 
     // 注册训练任务到区块链
@@ -227,6 +232,18 @@ class FedIPRAPI {
     // 获取区块链统计信息
     async getBlockchainStats() {
         return this.get('/api/v1/blockchain/stats');
+    }
+
+    // ================================ 联邦训练相关API方法 ================================
+
+    // 启动联邦训练（后端会根据模型初始参数进行模拟或真实训练）
+    async startFederatedTraining(trainData) {
+        return this.post('/api/v1/federated/train/start', trainData);
+    }
+
+    // 轮询获取训练进度
+    async getFederatedProgress(taskId) {
+        return this.get(`/api/v1/federated/train/${encodeURIComponent(taskId)}/progress`);
     }
 
     // 执行增强验证（结合区块链证据）

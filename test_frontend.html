@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FedIPR 系统测试</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .section { margin-bottom: 30px; padding: 15px; border: 1px solid #ddd; border-radius: 6px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px; }
+        button:hover { background: #0056b3; }
+        .progress { width: 100%; height: 20px; background: #f0f0f0; border-radius: 10px; overflow: hidden; margin: 10px 0; }
+        .progress-bar { height: 100%; background: #28a745; transition: width 0.3s ease; }
+        .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 15px 0; }
+        .metric { background: #f8f9fa; padding: 10px; border-radius: 4px; text-align: center; }
+        .logs { background: #2d3748; color: #e2e8f0; padding: 15px; border-radius: 4px; font-family: monospace; font-size: 12px; height: 200px; overflow-y: auto; white-space: pre-wrap; }
+        .status { padding: 5px 10px; border-radius: 3px; font-size: 12px; margin-left: 10px; }
+        .status.running { background: #fef3cd; color: #856404; }
+        .status.completed { background: #d1ecf1; color: #0c5460; }
+        .status.failed { background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>FedIPR 联邦学习系统测试</h1>
+        
+        <div class="section">
+            <h3>联邦训练配置</h3>
+            <form id="trainForm">
+                <div class="form-group">
+                    <label for="modelId">模型ID:</label>
+                    <input type="text" id="modelId" value="resnet18_test" required>
+                </div>
+                <div class="form-group">
+                    <label for="architecture">模型架构:</label>
+                    <select id="architecture" required>
+                        <option value="resnet">ResNet</option>
+                        <option value="alexnet">AlexNet</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="weightType">权重类型:</label>
+                    <select id="weightType" required>
+                        <option value="passport">Passport</option>
+                        <option value="gamma">Gamma</option>
+                        <option value="kernel">Kernel</option>
+                    </select>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div class="form-group">
+                        <label for="backdoorAlpha">后门损失权重:</label>
+                        <input type="number" id="backdoorAlpha" value="0.1" step="0.01" min="0" max="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="featureAlpha">特征损失权重:</label>
+                        <input type="number" id="featureAlpha" value="0.2" step="0.01" min="0" max="1">
+                    </div>
+                </div>
+                <button type="submit">启动联邦训练</button>
+            </form>
+        </div>
+        
+        <div class="section" id="progressSection" style="display: none;">
+            <h3>训练进度 <span id="taskStatus" class="status running">运行中</span></h3>
+            <div>
+                <strong>任务ID:</strong> <code id="currentTaskId">-</code>
+            </div>
+            <div class="progress">
+                <div id="progressBar" class="progress-bar" style="width: 0%;"></div>
+            </div>
+            <div>
+                <strong>进度:</strong> <span id="progressText">0%</span> | 
+                <strong>Epoch:</strong> <span id="epochText">0/0</span>
+            </div>
+            
+            <div class="metrics">
+                <div class="metric">
+                    <div>原始损失</div>
+                    <div id="lossOriginal">-</div>
+                </div>
+                <div class="metric">
+                    <div>后门损失</div>
+                    <div id="lossBackdoor">-</div>
+                </div>
+                <div class="metric">
+                    <div>特征损失</div>
+                    <div id="lossFeature">-</div>
+                </div>
+                <div class="metric">
+                    <div>训练精度</div>
+                    <div id="trainAcc">-</div>
+                </div>
+                <div class="metric">
+                    <div>验证精度</div>
+                    <div id="valAcc">-</div>
+                </div>
+            </div>
+            
+            <h4>训练日志</h4>
+            <div id="trainingLogs" class="logs">等待训练开始...</div>
+            <button onclick="clearLogs()">清空日志</button>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://127.0.0.1:8000/api/v1';
+        let pollTimer = null;
+
+        // API 调用函数
+        async function apiCall(endpoint, options = {}) {
+            const response = await fetch(`${API_BASE}${endpoint}`, {
+                headers: { 'Content-Type': 'application/json' },
+                ...options
+            });
+            if (!response.ok) {
+                throw new Error(`API 错误: ${response.status} ${response.statusText}`);
+            }
+            return response.json();
+        }
+
+        // 启动训练
+        async function startTraining(trainData) {
+            return apiCall('/federated/train/start', {
+                method: 'POST',
+                body: JSON.stringify(trainData)
+            });
+        }
+
+        // 获取训练进度
+        async function getProgress(taskId) {
+            return apiCall(`/federated/train/${encodeURIComponent(taskId)}/progress`);
+        }
+
+        // 表单提交处理
+        document.getElementById('trainForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const trainData = {
+                task_id: `task_${Date.now()}`,
+                model_id: document.getElementById('modelId').value,
+                model_architecture: document.getElementById('architecture').value,
+                init_params: {},
+                weight_type: document.getElementById('weightType').value,
+                loss_weights: {
+                    backdoor: parseFloat(document.getElementById('backdoorAlpha').value),
+                    feature: parseFloat(document.getElementById('featureAlpha').value)
+                },
+                watermark_ref: { source: 'server' },
+                epochs: 8
+            };
+
+            try {
+                console.log('启动训练:', trainData);
+                const result = await startTraining(trainData);
+                console.log('训练启动结果:', result);
+                
+                const taskId = result.task_id || trainData.task_id;
+                
+                // 显示进度部分
+                document.getElementById('progressSection').style.display = 'block';
+                document.getElementById('currentTaskId').textContent = taskId;
+                clearLogs();
+                
+                // 开始轮询进度
+                if (pollTimer) clearInterval(pollTimer);
+                pollTimer = setInterval(async () => {
+                    try {
+                        const progress = await getProgress(taskId);
+                        updateProgress(progress);
+                        
+                        if (progress.status === 'completed' || progress.status === 'failed') {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                        }
+                    } catch (err) {
+                        console.error('获取进度失败:', err);
+                    }
+                }, 1500);
+                
+            } catch (error) {
+                alert(`启动训练失败: ${error.message}`);
+                console.error('启动训练失败:', error);
+            }
+        });
+
+        // 更新进度显示
+        function updateProgress(progress) {
+            console.log('更新进度:', progress);
+            
+            // 更新进度条
+            const percent = progress.percent || 0;
+            document.getElementById('progressBar').style.width = `${percent}%`;
+            document.getElementById('progressText').textContent = `${percent.toFixed(1)}%`;
+            
+            // 更新 Epoch
+            const currentEpoch = progress.current_epoch || 0;
+            const totalEpochs = progress.total_epochs || 0;
+            document.getElementById('epochText').textContent = `${currentEpoch}/${totalEpochs}`;
+            
+            // 更新状态
+            const statusElement = document.getElementById('taskStatus');
+            statusElement.textContent = progress.status || 'unknown';
+            statusElement.className = `status ${progress.status || 'running'}`;
+            
+            // 更新损失指标
+            const loss = progress.loss || {};
+            document.getElementById('lossOriginal').textContent = loss.original ? loss.original.toFixed(4) : '-';
+            document.getElementById('lossBackdoor').textContent = loss.backdoor ? loss.backdoor.toFixed(4) : '-';
+            document.getElementById('lossFeature').textContent = loss.feature ? loss.feature.toFixed(4) : '-';
+            
+            // 更新精度指标
+            document.getElementById('trainAcc').textContent = progress.train_acc ? progress.train_acc.toFixed(3) : '-';
+            document.getElementById('valAcc').textContent = progress.val_acc ? progress.val_acc.toFixed(3) : '-';
+            
+            // 更新日志
+            if (progress.logs && progress.logs.length > 0) {
+                const logsElement = document.getElementById('trainingLogs');
+                const newLogs = progress.logs.join('\n');
+                logsElement.textContent = newLogs;
+                logsElement.scrollTop = logsElement.scrollHeight;
+            }
+        }
+
+        // 清空日志
+        function clearLogs() {
+            document.getElementById('trainingLogs').textContent = '等待训练开始...';
+        }
+
+        // 页面加载完成后测试连接
+        window.addEventListener('load', async () => {
+            try {
+                const health = await apiCall('/health');
+                console.log('健康检查通过:', health);
+            } catch (error) {
+                console.error('服务器连接失败:', error);
+                alert('无法连接到服务器，请确保后端服务正在运行 (http://127.0.0.1:8000)');
+            }
+        });
+    </script>
+</body>
+</html>
